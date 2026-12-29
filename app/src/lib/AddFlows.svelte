@@ -131,7 +131,7 @@
     </p>
     {#if report.outside.length}
       <div class="warning stack">
-        <span>{api.show(report.outside.length)} codes are not on the map. They count {api.show(report.total - report.between - report.inside)} in all. The largest:</span>
+        <span>{report.outside.length === 1 ? '1 code is' : `${api.show(report.outside.length)} codes are`} not on the map, with {api.show(report.total - report.between - report.inside)} movers in all. The largest:</span>
         <ul>{#each report.outside.slice(0, 5) as o (o.code + o.is_origin)}<li>{o.is_origin ? 'From' : 'To'} {o.label || o.code}: {api.show(o.movers)}</li>{/each}</ul>
         <label class="check"><input type="checkbox" bind:checked={options.leave_out} /><span>Leave them out</span></label>
       </div>

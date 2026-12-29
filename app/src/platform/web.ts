@@ -211,7 +211,8 @@ export async function open({ filters }: { title?: string; filters: Filter[] }): 
 }
 
 addEventListener('beforeunload', (event) => {
-  if (unsaved || asked.size) event.preventDefault();
+  // Reading can be done again, but changes under way would be lost.
+  if (unsaved || [...asked.values()].some(({ work }) => LONG.has(work.name) || CHANGES.has(work.name))) event.preventDefault();
 });
 
 // The assistant is not in the web version yet.

@@ -32,6 +32,8 @@ let begin: Begin;
 let engine: Engine;
 let project = '';
 let told = 0;
+/** The indicators shown last, which a new engine has to know again before they can be saved. */
+let seen: Work | undefined;
 
 const tell = (answer: Answer, moved: Uint8Array[] = []) => (postMessage as (m: Answer, t: Transferable[]) => void)(answer, moved.map((d) => d.buffer as ArrayBuffer));
 
@@ -93,11 +95,13 @@ function results(): [string, Uint8Array][] {
 function command({ name, given }: Work) {
   try {
     const answer = engine.call(name, given);
+    if (name === 'migration') seen = { name, given };
     if (['open_project', 'create_project', 'create_demo'].includes(name)) {
       project = ((name === 'create_project' ? given.new : given) as { path: string }).path;
       files.keepOnly('/projects', project);
       files.clear('/in');
       files.clear('/demo');
+      seen = undefined;
     }
     return answer;
   } catch (e) {
@@ -105,6 +109,7 @@ function command({ name, given }: Work) {
     // The files are still there, and SQLite undoes what was half written.
     fresh();
     if (project && name !== 'open_project') engine.call('open_project', { path: project });
+    if (seen && name !== 'migration') engine.call(seen.name, seen.given);
     throw `The engine stopped, perhaps because this needs more memory than a browser gives. The project is as it was before. The desktop app can do more. (${e.message})`;
   }
 }

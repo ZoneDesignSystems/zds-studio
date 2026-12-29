@@ -17,9 +17,10 @@ const sysroot = process.env.WASI_SYSROOT?.replaceAll('\\', '/');
 if (!sysroot || !existsSync(sysroot)) throw new Error('Set WASI_SYSROOT to the folder of the wasi-sysroot; see the top of this script.');
 const profile = process.argv[2] === 'quick' ? 'release' : 'web';
 const llvm = process.platform === 'win32' ? 'C:/PROGRA~1/LLVM/bin/' : '';
+// SQLite cannot find a folder for its temporary files, and all files are in memory anyway.
 execFileSync('cargo', ['build', '-p', 'zds-web', '--profile', profile, '--target', 'wasm32-wasip1'], {
   cwd: root, stdio: 'inherit',
-  env: { CC_wasm32_wasip1: `${llvm}clang`, AR_wasm32_wasip1: `${llvm}llvm-ar`, CFLAGS_wasm32_wasip1: `--sysroot=${sysroot}`, ...process.env },
+  env: { CC_wasm32_wasip1: `${llvm}clang`, AR_wasm32_wasip1: `${llvm}llvm-ar`, CFLAGS_wasm32_wasip1: `--sysroot=${sysroot}`, LIBSQLITE3_FLAGS: '-DSQLITE_TEMP_STORE=3', ...process.env },
 });
 copyFileSync(join(root, 'target/wasm32-wasip1', profile, 'zds_web.wasm'), join(app, 'src/web/zds_web.wasm'));
 

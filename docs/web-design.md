@@ -10,7 +10,7 @@ in two versions, not a separate one.
 |---|---|---|
 | 1 | Open a demo or an own map, design zones, see them, export them | Published on 29 December 2026 |
 | 2 | The rest of the Design tab: number of zones, border certainty, studies, projects kept by the browser | Works in Edge, not yet published |
-| 3 | Migration | The engine gives the desktop's answers. The demo opens in the page; the rest is not yet tried there |
+| 3 | Migration | Works in Edge, not yet published |
 | 4 | Assistant, with OpenRouter first | Not started. Hidden on the web |
 | 5 | Several processor cores, if needed | Not started |
 
@@ -92,12 +92,16 @@ two to five minutes. The goals were equal totals, and equal totals with similar 
 
 ## Tests
 
-`npm run test:web` gives 48 commands to both engines, and compares every answer and 23
+`npm run test:web` gives 56 commands to both engines, and compares every answer and 23
 exported files. GeoPackages are compared by size, since SQLite writes times into them. The
 page itself was tried in Edge only, under a sub-path as on GitHub Pages: Firefox, Safari and
 phones are still to be tried.
 
-One lesson: the list of coordinate systems was one function of 370 kB, and compiling it used
+One lesson: SQLite found no folder for its temporary files, which it needs for large
+removals, so removing flows failed in 0.14.1 online. It now keeps them in memory
+(`SQLITE_TEMP_STORE=3`, in `app/scripts/engine.mjs`).
+
+Another: the list of coordinate systems was one function of 370 kB, and compiling it used
 up the memory of V8, the engine of Chrome and Edge. It is now a table made by
 `crates/zds-core/build.rs`.
 

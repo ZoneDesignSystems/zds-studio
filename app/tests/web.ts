@@ -54,6 +54,13 @@ const steps: Step[] = [
   ['save_migration', { content: { content: 'places', long: false }, path: out('places.csv') }],
   ['compare_scales', { spec: { flows: '2001', population: 'POP2001', least: 1, model: null, compared: { kind: 'random', contiguity, from: 10, to: 40, step: 10, each: 5, seed: 1 } } }],
   ['export_scale', { id: 1, every: true, path: out('scales.csv') }],
+  // Large removals, for which SQLite needs temporary files.
+  ['remove_scale', { id: 1 }],
+  ['set_flow_population', { name: '2010', population: null }],
+  ['remove_flows', { name: '2010' }],
+  ['remove_fields', { names: ['NAME'] }],
+  ['remove_fields', { names: ['POP2001'] }],
+  ['map', {}],
   ['no_such_command', {}],
   ['open_project', { path: '@/projects/uk.gpkg' }],
 ];
