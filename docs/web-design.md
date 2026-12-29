@@ -9,9 +9,9 @@ in two versions, not a separate one.
 | Step | What | State |
 |---|---|---|
 | 1 | Open a demo or an own map, design zones, see them, export them | Published on 29 December 2026 |
-| 2 | The rest of the Design tab: number of zones, border certainty, studies, projects kept by the browser | Works in Edge, not yet published |
-| 3 | Migration | Works in Edge, not yet published |
-| 4 | Assistant, with OpenRouter first | Works in Edge with a pretended OpenRouter, not yet published |
+| 2 | The rest of the Design tab: number of zones, border certainty, studies, projects kept by the browser | Works in Edge; from 0.15.0 |
+| 3 | Migration | Works in Edge; from 0.15.0 |
+| 4 | Assistant, with OpenRouter first | Works in Edge; from 0.15.0 |
 | 5 | Several processor cores, if needed | Not started |
 
 ## How it works

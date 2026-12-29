@@ -1,7 +1,6 @@
 # Technical architecture
 
-How ZDS Studio is built, and the tools and libraries it uses, as of version 0.14.1 and the
-online version that will follow it.
+How ZDS Studio is built, and the tools and libraries it uses, as of version 0.15.0.
 The [user manual](docs/ZDS_Studio_User_Manual.pdf) explains how to use the program, and
 [docs/methods.md](docs/methods.md) the methods behind it.
 

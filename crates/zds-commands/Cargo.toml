@@ -8,4 +8,4 @@ authors.workspace = true
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-zds-core = { version = "0.14.1", path = "../zds-core" }
+zds-core = { version = "0.15.0", path = "../zds-core" }

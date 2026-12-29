@@ -5,7 +5,7 @@ members = ["crates/*", "app/src-tauri"]
 default-members = ["crates/zds-core", "crates/zds-agent", "crates/zds-cli", "crates/zds-commands"]
 
 [workspace.package]
-version = "0.14.1"
+version = "0.15.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Konstantinos Daras"]
