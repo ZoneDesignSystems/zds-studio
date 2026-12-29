@@ -55,9 +55,11 @@ in the same engine. What a browser cannot do is done in another way there:
 - **Key.** Only in the memory of the page. If the person ticks it, also in the browser's
   local storage, where any script of the same address could read it; the page loads none
   from elsewhere.
-- **Left out.** Tools that read files of the person, services other than OpenRouter, and
-  the ONS file of moves between districts: `www.ons.gov.uk` does not let other web pages
-  read it (checked on 29 December 2026; Nomis, the ONS map service and OpenRouter do).
+- **Moves between districts.** `www.ons.gov.uk` does not let other web pages read its files
+  (checked on 29 December 2026; Nomis, the ONS map service and OpenRouter do). So the page
+  brings a copy, `app/web-data/ONS_moves_2025.xlsx`, and the card says so in a tooltip. When
+  the address in `data/offer.rs` changes, get the new file from it too, and change the date there.
+- **Left out.** Tools that read files of the person, and services other than OpenRouter.
 
 ## Guide
 

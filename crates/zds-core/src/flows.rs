@@ -355,23 +355,34 @@ impl Reading<'_> {
 }
 
 /// Finds the row and column of codes if this is a square table: each area
-/// stands once in both, and names may come before the codes.
+/// stands once in both, and names may come before the codes. The map may hold
+/// only a small part of the places, if rows and columns are the same places.
 fn square(rows: &[StringRecord], place: &HashMap<&str, u32>) -> Option<(usize, usize)> {
-    let once = |cells: &mut dyn Iterator<Item = &str>| {
-        let (mut seen, mut all) = (HashSet::new(), 0);
+    // All places, and how many of them are on the map. None if one of those stands there twice.
+    fn places<'a>(cells: impl Iterator<Item = &'a str>, place: &HashMap<&str, u32>) -> Option<(HashSet<&'a str>, usize, usize)> {
+        let (mut all, mut count, mut known) = (HashSet::new(), 0, 0);
         for cell in cells.filter(|c| !c.is_empty()) {
-            all += 1;
-            if place.contains_key(cell) && !seen.insert(cell.to_owned()) {
-                return false;
+            count += 1;
+            let is_new = all.insert(cell);
+            if place.contains_key(cell) {
+                if !is_new {
+                    return None;
+                }
+                known += 1;
             }
         }
-        seen.len() >= 2 && 2 * seen.len() >= all
-    };
+        (known >= 2).then_some((all, count, known))
+    }
     let columns = rows.first()?.len();
     (0..rows.len().min(3)).flat_map(|head| (0..columns.min(3)).map(move |key| (head, key))).find(|&(head, key)| {
-        !place.contains_key(&rows[head][key])
-            && once(&mut rows[head].iter().skip(key + 1))
-            && once(&mut rows[head + 1..].iter().map(|row| &row[key]))
+        if place.contains_key(&rows[head][key]) {
+            return false;
+        }
+        let Some((across, wide, known_across)) = places(rows[head].iter().skip(key + 1), place) else { return false };
+        let Some((down, tall, known_down)) = places(rows[head + 1..].iter().map(|row| &row[key]), place) else { return false };
+        let mostly_known = 2 * known_across >= wide && 2 * known_down >= tall;
+        let same = across.intersection(&down).count();
+        mostly_known || (5 * same >= 4 * across.len() && 5 * same >= 4 * down.len())
     })
 }
 

@@ -299,7 +299,7 @@
 {/snippet}
 
 {#if !view && assisting}
-  <div class="studio assisting">
+  <div class="studio">
     <header>
       <img src={logo} alt="" width="26" height="26" />
       <h1>ZDS Studio</h1>
@@ -353,7 +353,7 @@
     </div>
   </main>
 {:else}
-  <div class={['studio', (results || migrating) && 'with-results', assisting && 'assisting']}>
+  <div class={['studio', (results || migrating) && 'with-results']}>
     <header>
       <img src={logo} alt="" width="26" height="26" />
       <h1 title={view.path}>{api.fileName(view.path)}</h1>
@@ -462,9 +462,8 @@
   .card h1 { font-size: 26px; }
   .card h2 { font-size: 14px; margin-top: 10px; }
   ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; overflow-wrap: anywhere; }
-  .studio { height: 100%; display: grid; grid-template: auto minmax(0, 1fr) / var(--left, 310px) minmax(0, 1fr); }
-  .studio.with-results { grid-template-columns: var(--left, 310px) minmax(0, 1fr) 340px; }
-  .studio.assisting { --left: 370px; }
+  .studio { height: 100%; display: grid; grid-template: auto minmax(0, 1fr) / 370px minmax(0, 1fr); }
+  .studio.with-results { grid-template-columns: 370px minmax(0, 1fr) 340px; }
   .empty { display: grid; place-items: center; padding: 24px; }
   header { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
   header h1 { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

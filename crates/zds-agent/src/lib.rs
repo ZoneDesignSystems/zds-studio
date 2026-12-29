@@ -166,7 +166,9 @@ impl Workshop {
     /// Path of a new file in the folder. A number is added if the name is taken.
     pub(crate) fn new_file(&self, name: &str, ending: &str) -> Result<PathBuf, Error> {
         let name = plain_name(name)?;
-        let free = (1..).map(|n| self.folder.join(if n == 1 { format!("{name}.{ending}") } else { format!("{name}_{n}.{ending}") }));
+        // In a browser, the page downloads whatever is written there.
+        let folder = if cfg!(target_family = "wasm") { Path::new("/out") } else { &self.folder };
+        let free = (1..).map(|n| folder.join(if n == 1 { format!("{name}.{ending}") } else { format!("{name}_{n}.{ending}") }));
         Ok(free.into_iter().find(|path| !path.exists()).expect("some number is free"))
     }
 

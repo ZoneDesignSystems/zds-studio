@@ -90,6 +90,7 @@ flowchart LR
 | `app/src` | The window: Svelte components and `lib/api.ts`, the typed list of commands. `platform` holds what differs between desktop and browser, and `web` the worker, its files and kept projects |
 | `app/src-tauri` | The desktop program: commands, permissions and installer settings |
 | `demo` | England LSOA 2021 map, and UK districts with migration flows, included in the installers |
+| `app/web-data` | Public data that come with the online version |
 | `app/scripts`, `app/tests` | Building the web engine, and comparing it with the desktop's |
 | `docs` | User manual (Word, and the PDF that *Help* opens, included in the installers), how it is made, the command line, the methods, and the web version |
 | `site` | The presentation page at zonedesignsystems.com |
@@ -369,7 +370,8 @@ where it is compiled for one:
 | Waiting for a decision on a download | The tool waits | The tool ends, and runs again after the decision |
 | Stop during a long tool | The tool is told to stop | The worker is ended; project and conversation go back to before the tool |
 | The conversation is kept by | The desktop program | The page, which gives it back with each message |
-| Left out | | Reading the person's files, and the ONS file of moves between districts, which other web pages may not read |
+| ONS file of moves between districts | From the ONS | A copy that comes with the page (`app/web-data`), since the ONS website does not let other web pages read it |
+| Left out | | Reading the person's files |
 
 ```mermaid
 sequenceDiagram

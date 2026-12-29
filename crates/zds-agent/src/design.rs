@@ -559,12 +559,6 @@ pub(crate) fn export(workshop: &Workshop, a: Export, _: &Control) -> Answer {
     let stem = project.path().file_stem().unwrap_or_default().to_string_lossy().into_owned();
     let stem: String = stem.chars().take(50).collect();
     let name = format!("{} run {} result {rank} {word}", plain_name(&stem).unwrap_or("project"), a.run);
-    if cfg!(target_family = "wasm") {
-        // The page downloads whatever is written there.
-        let file = format!("{name}.{ending}");
-        project.export(a.run, rank, content, &std::path::Path::new("/out").join(&file))?;
-        return Ok(json!({ "saved": file, "where": "in the downloads of the person's browser" }));
-    }
     let path = workshop.new_file(&name, ending)?;
     project.export(a.run, rank, content, &path)?;
     Ok(json!({ "saved": path }))

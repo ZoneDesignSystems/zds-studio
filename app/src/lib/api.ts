@@ -465,7 +465,7 @@ export interface Offer {
   project: string;
   /** The project is there already, and gets more fields. */
   adds: boolean;
-  items: { kind: 'boundaries' | 'variable' | 'moves'; title: string; detail: string; source: string; licence: string; address: string; needed: boolean }[];
+  items: { kind: 'boundaries' | 'variable' | 'moves'; title: string; detail: string; source: string; licence: string; address: string; copied: string | null; needed: boolean }[];
 }
 
 /** A table of the census, with one topic. */

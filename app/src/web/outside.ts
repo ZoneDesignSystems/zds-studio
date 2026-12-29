@@ -8,9 +8,10 @@ const MODELS = 'https://openrouter.ai/api/v1/';
 export interface Heard { number: number; status?: number; part?: string; ended?: boolean }
 export interface Request { url: string; key: string | null; body: string | null; seconds: number | null }
 
-/** Gets something from a data service and waits, which only a worker may do. The status is 0 if nobody answered. */
-export function get({ url, form }: { url: string; form: string | null }): [status: number, data: Uint8Array] {
-  if (!SERVICES.some((s) => url.startsWith(s))) return [0, new Uint8Array()];
+/** Gets something from a data service, or with `page:` a file that comes with the page (`own`), and waits, which only a worker may do. The status is 0 if nobody answered. */
+export function get({ url: wanted, form }: { url: string; form: string | null }, own: string): [status: number, data: Uint8Array] {
+  const url = wanted.startsWith('page:') ? own + wanted.slice(5) : wanted;
+  if (![...SERVICES, own].some((s) => url.startsWith(s))) return [0, new Uint8Array()];
   for (let again = false; ; again = true) {
     const asked = new XMLHttpRequest();
     asked.open(form === null ? 'GET' : 'POST', url, false);

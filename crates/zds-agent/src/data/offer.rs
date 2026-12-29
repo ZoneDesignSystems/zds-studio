@@ -17,8 +17,10 @@ const MOVES_SHEET: &str = "IM2025-T2";
 const DECLINED: &str = "the person declined; ask what they would like instead, and do not offer the same again";
 /// Larger maps are slow to design with.
 const MOST_AREAS: usize = if cfg!(target_family = "wasm") { crate::WEB_MOST_AREAS } else { 40_000 };
-/// The service does not let web pages read the file of moves.
-const NO_MOVES: &str = "moves of people cannot be downloaded in the web version. The person can add a file of moves with the button Add migration flows, or use the desktop app. Offer the data without moves if that still helps";
+/// Where the file of moves is read. Its website does not let other web pages
+/// read it, so the web version has a copy beside the page.
+const MOVES_FILE: &str = if cfg!(target_family = "wasm") { "page:ONS_moves_2025.xlsx" } else { MOVES };
+const COPIED: &str = "The ONS website does not let other web pages read this file, so this website holds a copy of it, made on 29 December 2026. It is the same file.";
 
 /// Where the person sits: offers are shown there, and answered.
 pub struct Desk {
@@ -57,6 +59,8 @@ pub struct Item {
     pub source: &'static str,
     pub licence: &'static str,
     pub address: String,
+    /// Why it does not come straight from the source, if so.
+    pub copied: Option<&'static str>,
     /// Nothing can be done without it.
     pub needed: bool,
 }
@@ -245,9 +249,6 @@ pub(crate) fn offer_data(workshop: &Workshop, a: OfferData, control: &Control) -
     if a.variables.is_empty() {
         return input("choose at least one variable; without one there is nothing to design zones by");
     }
-    if a.moves && cfg!(target_family = "wasm") {
-        return input(NO_MOVES);
-    }
     if a.moves && a.areas != Level::Districts {
         return input("moves of people are there only between districts; use districts as areas, or leave the moves out");
     }
@@ -275,7 +276,7 @@ pub(crate) fn offer_data(workshop: &Workshop, a: OfferData, control: &Control) -
     let place = places.iter().map(|p| p.title.as_str()).collect::<Vec<_>>().join(", ");
     let mut items = vec![Item {
         kind: "boundaries", title: format!("{}, {}", a.areas.title(), areas.edition.when), detail: format!("{} areas: {place}", areas.count),
-        source: "Office for National Statistics", licence: LICENCE, address: areas.edition.address(), needed: true,
+        source: "Office for National Statistics", licence: LICENCE, address: areas.edition.address(), copied: None, needed: true,
     }];
     items.extend(columns.iter().zip(&a.variables).map(|(c, v)| variable_item(c, &v.name)));
     if a.moves {
@@ -381,14 +382,14 @@ fn value(values: &HashMap<String, f64>, code: &str) -> Option<f64> {
 fn variable_item(column: &Column, name: &str) -> Item {
     Item {
         kind: "variable", title: format!("{name}: {}", column.about), detail: format!("{}, {}", column.dataset.name, column.time),
-        source: "Nomis, Office for National Statistics", licence: LICENCE, address: column.address(), needed: false,
+        source: "Nomis, Office for National Statistics", licence: LICENCE, address: column.address(), copied: None, needed: false,
     }
 }
 
 fn moves_item() -> Item {
     Item {
         kind: "moves", title: "Moves between districts".into(), detail: "England and Wales, year to June 2025, 1 MB".into(),
-        source: "Office for National Statistics", licence: LICENCE, address: MOVES.into(), needed: false,
+        source: "Office for National Statistics", licence: LICENCE, address: MOVES.into(), copied: cfg!(target_family = "wasm").then_some(COPIED), needed: false,
     }
 }
 
@@ -425,9 +426,6 @@ pub(crate) fn offer_more(workshop: &Workshop, a: OfferMore, control: &Control) -
     let Some(desk) = workshop.desk() else { return input("nobody is there to agree to a download") };
     if a.variables.is_empty() && !a.moves {
         return input("choose at least one variable");
-    }
-    if a.moves && cfg!(target_family = "wasm") {
-        return input(NO_MOVES);
     }
     if a.population.is_some() && !a.moves {
         return input("population is only for moves");
@@ -500,7 +498,7 @@ pub(crate) fn offer_more(workshop: &Workshop, a: OfferMore, control: &Control) -
         let mut project = Project::open(&path)?;
         // Everything is there before the project is touched.
         if moves {
-            std::fs::write(folder.join("moves.xlsx"), web::get(MOVES, &[], control)?)?;
+            std::fs::write(folder.join("moves.xlsx"), web::get(MOVES_FILE, &[], control)?)?;
         }
         let mut empty = 0;
         if !chosen.is_empty() {
@@ -578,7 +576,7 @@ fn build(path: &Path, folder: &Path, areas: &Areas, columns: &[(&str, &Column)],
         let empty = write_table(folder, &layer.ids, &layer.ids, columns, &values)?;
         add_table(project, folder, columns)?;
         if moves {
-            std::fs::write(folder.join("moves.xlsx"), web::get(MOVES, &[], control)?)?;
+            std::fs::write(folder.join("moves.xlsx"), web::get(MOVES_FILE, &[], control)?)?;
             add_moves(project, folder, population_among(columns))?;
             next();
         }

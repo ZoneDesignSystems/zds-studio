@@ -95,7 +95,7 @@ fn form(query: &[(&str, &str)]) -> String {
 /// The page asks a second time by itself if a service is busy.
 #[cfg(target_family = "wasm")]
 fn fetch(url: &str, form: Option<String>, _: &Control) -> Result<Vec<u8>, Error> {
-    let place = url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_default();
+    let place = url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_else(|| "this website".into());
     match crate::host::fetch(url, form) {
         (0, _) => input(unreached(&place)),
         (200..300, bytes) => Ok(bytes),

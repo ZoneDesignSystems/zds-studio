@@ -66,7 +66,7 @@ function fresh() {
       if (talking && step) tell({ chat: { ...step, percent: planned ? Math.floor((100 * Math.min(finished, planned)) / planned) : null } });
       else tell({ steps: [finished, planned] });
     }
-  }, { news, ask: (request) => models.ask(request), forget: (number) => models.forget(number), get });
+  }, { news, ask: (request) => models.ask(request), forget: (number) => models.forget(number), get: (what) => get(what, new URL('../data/', begin.demos).href) });
 }
 
 /** What the assistant tells. */

@@ -190,6 +190,24 @@ fn square_tables_and_other_codes_are_read() {
 }
 
 #[test]
+fn a_map_can_be_a_small_part_of_a_square_table() {
+    let dir = TempDir::new().unwrap();
+    // Only A and B of ten places are on the map, and the column has one that the row lacks.
+    let places = ["P", "Q", "A", "R", "S", "T", "B", "U", "V", "W"];
+    let mut text = format!("name,code,{}\n", places.join(","));
+    for (i, from) in places.iter().chain(&["X"]).enumerate() {
+        text += &format!("Name,{from},{}\n", (0..10).map(|j| (100 * i + j).to_string()).collect::<Vec<_>>().join(","));
+    }
+    let leave = FlowOptions { leave_out: true, ..Default::default() };
+    let (flows, report) = read_flows(&file(&dir, &text), &map(), &leave).unwrap();
+    assert_eq!(flows, [(0, 0, 202.0), (0, 1, 206.0), (1, 0, 602.0), (1, 1, 606.0)]);
+    assert!(report.columns.is_none());
+    // A list in which few places are on the map is still no square table.
+    let list = "from,to,count\nA,B,1\nP,Q,2\nQ,R,3\nR,S,4\nS,T,5\nT,U,6\nU,V,7\n";
+    assert!(read_flows(&file(&dir, list), &map(), &leave).is_err());
+}
+
+#[test]
 fn nothing_is_left_out_or_changed_unasked() {
     let dir = TempDir::new().unwrap();
     let path = file(&dir, "from,from name,to,movers\nA,Ay,B,10\nA,Ay,B,5\n-8,Did not move,B,900\nA,Ay,W1,3\nX,,Y,2\nB,Bee,A,-0.5\n");

@@ -86,7 +86,7 @@
 
 <div class="chat">
   <div class="top row">
-    <span class="hint model" title={chat.settings?.local ? 'The model runs on this computer' : 'The model runs at a service on the internet'}>
+    <span class="hint model" title={chat.settings?.model && `${chat.settings.model.model}. ${chat.settings.local ? 'It runs on this computer' : 'It runs at a service on the internet'}`}>
       {#if chat.settings?.model}{chat.settings.model.model} · {chat.settings.needs_key ? 'needs your key' : web ? 'through OpenRouter' : chat.settings.local ? 'on this computer' : 'online'}{:else}No model chosen{/if}
     </span>
     <button class="link" onclick={() => (setting = true)} disabled={chat.answering}>{ready ? 'Change' : 'Choose'}</button>
@@ -138,7 +138,7 @@
                 <input type="checkbox" bind:checked={entry.keep[n]} disabled={item.needed || entry.state !== 'open'} />
                 <span>{item.title}</span>
               </label>
-              <p class="hint">{item.detail}<br />{item.source}. {item.licence}. <button class="link" onclick={() => api.openSource(item.address).catch(() => {})} title={item.address}>Source</button></p>
+              <p class="hint">{item.detail}<br />{item.source}. {item.licence}. <button class="link" onclick={() => api.openSource(item.address).catch(() => {})} title={item.address}>Source</button>{#if item.copied}{' · '}<abbr title={item.copied}>Pre-downloaded</abbr>{/if}</p>
             </div>
           {/each}
           {#if entry.state === 'open'}
@@ -184,7 +184,8 @@
 {/if}
 
 <style>
-  .chat { height: 100%; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  /* The column may not grow with its content, such as a long name of a model. */
+  .chat { height: 100%; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
   .top { padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
   .model { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .list { overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow-wrap: anywhere; }
@@ -204,6 +205,7 @@
   .offer[open] summary { margin-bottom: 10px; }
   .item .hint { margin-left: 21px; }
   .item .link { font-size: inherit; }
+  .item abbr { cursor: help; }
   .write { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 12px 14px; border-top: 1px solid var(--line); }
   .job { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
   .job span { white-space: nowrap; }

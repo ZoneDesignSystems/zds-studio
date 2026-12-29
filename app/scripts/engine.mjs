@@ -27,6 +27,9 @@ copyFileSync(join(root, 'target/wasm32-wasip1', profile, 'zds_web.wasm'), join(a
 mkdirSync(join(app, 'web-files'), { recursive: true });
 copyFileSync(join(root, 'docs/ZDS_Studio_User_Manual.pdf'), join(app, 'web-files/ZDS_Studio_User_Manual.pdf'));
 execFileSync(process.platform === 'win32' ? 'python' : 'python3', [join(root, 'docs/manual/web.py')], { stdio: 'inherit' });
+// Public data that their own website does not let the page read.
+mkdirSync(join(app, 'web-files/data'), { recursive: true });
+copyFileSync(join(app, 'web-data/ONS_moves_2025.xlsx'), join(app, 'web-files/data/ONS_moves_2025.xlsx'));
 for (const demo of readdirSync(join(root, 'demo'))) {
   mkdirSync(join(app, 'web-files/demo', demo), { recursive: true });
   for (const name of readdirSync(join(root, 'demo', demo))) {
