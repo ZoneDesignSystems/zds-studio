@@ -33,8 +33,9 @@ results depend on the zones.
 |---|---|---|
 | Needs | 64-bit Windows 10 or 11 | A recent browser; tried in Edge |
 | Size of maps | What your computer can handle | Up to 35,672 areas and 7,264 zones |
-| Assistant and graphics card | Yes | No |
-| Your data | Stay on your computer, unless you use an online model | Stay on your computer |
+| Assistant | With online models or one on your computer | With online models, through OpenRouter |
+| Graphics card | Yes | No |
+| Your data | Stay on your computer, unless you use an online model | The same |
 
 Windows may warn about the setup file, because it has no paid signature: choose *More info*, then
 *Run anyway*. There are no installers for macOS and Linux yet.

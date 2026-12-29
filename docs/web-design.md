@@ -1,7 +1,7 @@
 # Web version
 
 ZDS Studio in a browser, as a page on GitHub Pages. Everything runs on the user's own
-computer: there is no server that sees any data. Chosen on 28 December 2026: the same app
+computer: no server sees any data, unless the person uses the assistant. Chosen on 28 December 2026: the same app
 in two versions, not a separate one.
 
 ## Steps
@@ -11,7 +11,7 @@ in two versions, not a separate one.
 | 1 | Open a demo or an own map, design zones, see them, export them | Published on 29 December 2026 |
 | 2 | The rest of the Design tab: number of zones, border certainty, studies, projects kept by the browser | Works in Edge, not yet published |
 | 3 | Migration | Works in Edge, not yet published |
-| 4 | Assistant, with OpenRouter first | Not started. Hidden on the web |
+| 4 | Assistant, with OpenRouter first | Works in Edge with a pretended OpenRouter, not yet published |
 | 5 | Several processor cores, if needed | Not started |
 
 ## How it works
@@ -34,7 +34,30 @@ in two versions, not a separate one.
   that was taken just before.
 - **Window.** The same Svelte code. `$platform` is `src/platform/desktop.ts` or `web.ts`.
 - **Privacy.** The page's security policy only allows connections to its own server and to
-  OpenFreeMap for street maps.
+  OpenFreeMap for street maps, and for the assistant to OpenRouter, Nomis and the map
+  service of the ONS. The worker has its own list (`app/src/web/outside.ts`), since the
+  policy of a page does not hold for its workers.
+
+## Assistant
+
+The tools, the prompt and the conversation are those of the desktop (`crates/zds-agent`),
+in the same engine. What a browser cannot do is done in another way there:
+
+- **No threads.** An answer is worked out in steps. The worker calls `talk_on` whenever
+  something came: a part of an answer, a decision, a wish to stop. A tool runs in one go.
+- **Requests.** The worker sends those to the model and passes on the parts as they come.
+  Tools wait for data services with a synchronous request, which only workers may make.
+- **Offers.** A tool cannot wait for the person. It ends, and runs again after the decision;
+  only the very same offer then counts as accepted.
+- **Stop.** During a long tool the worker hears nothing. The page then ends it after a
+  second and starts another, with the project and the conversation as they were before the
+  tool. So the page keeps the conversation, and gives it back with each message.
+- **Key.** Only in the memory of the page. If the person ticks it, also in the browser's
+  local storage, where any script of the same address could read it; the page loads none
+  from elsewhere.
+- **Left out.** Tools that read files of the person, services other than OpenRouter, and
+  the ONS file of moves between districts: `www.ons.gov.uk` does not let other web pages
+  read it (checked on 29 December 2026; Nomis, the ONS map service and OpenRouter do).
 
 ## Guide
 

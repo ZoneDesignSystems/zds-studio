@@ -5,7 +5,10 @@
 //! room with [`room`], writes UTF-8 there, and [`call`] says where its answer is.
 #![cfg(target_family = "wasm")]
 
+mod assistant;
+
 use std::{cell::RefCell, sync::LazyLock};
+use zds_agent::{WEB_MOST_AREAS, WEB_MOST_ZONES};
 use zds_commands::App;
 
 #[link(wasm_import_module = "page")]
@@ -30,11 +33,10 @@ pub extern "C" fn start() {
     unsafe { __wasm_call_ctors() }
 }
 
-/// As many areas as England and Wales have LSOAs (Census 2021), and as many
-/// zones as they have MSOAs. With the usual settings such a design takes about
-/// one to four minutes, since a browser gives the engine one processor core.
-const MOST_AREAS: usize = 35_672;
-const MOST_ZONES: usize = 7_264;
+fn watch(finished: usize, planned: usize) {
+    // SAFETY: takes two numbers and touches no memory.
+    unsafe { progress(finished, planned) }
+}
 
 static APP: LazyLock<App> = LazyLock::new(|| {
     std::panic::set_hook(Box::new(|panic| {
@@ -43,9 +45,7 @@ static APP: LazyLock<App> = LazyLock::new(|| {
         unsafe { failed(text.as_ptr(), text.len()) }
     }));
     App::new("/demo".into())
-        .with_limits(MOST_AREAS, MOST_ZONES)
-        // SAFETY: takes two numbers and touches no memory.
-        .with_watcher(|finished, planned| unsafe { progress(finished, planned) })
+        .with_limits(WEB_MOST_AREAS, WEB_MOST_ZONES).with_watcher(watch)
 });
 
 thread_local! {
@@ -67,9 +67,13 @@ pub extern "C" fn room(which: usize, length: usize) -> *mut u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn call() -> isize {
     let [name, arguments] = TEXTS.with_borrow_mut(std::mem::take);
-    let done = serde_json::from_slice(&arguments)
-        .map_err(|e| e.to_string())
-        .and_then(|arguments| zds_commands::call(&APP, &String::from_utf8_lossy(&name), arguments));
+    let name = String::from_utf8_lossy(&name);
+    // Also sets what happens at a panic, so it comes first.
+    let app = &*APP;
+    let done = serde_json::from_slice(&arguments).map_err(|e| e.to_string()).and_then(|arguments| match assistant::call(&name, &arguments, watch) {
+        Some(done) => done.map(|answer| answer.to_string()),
+        None => zds_commands::call(app, &name, arguments),
+    });
     let (text, sign) = match done {
         Ok(text) => (text, 1),
         Err(text) => (text, -1),

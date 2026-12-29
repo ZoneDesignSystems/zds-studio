@@ -6,9 +6,10 @@ import { defineConfig } from 'vite';
 // `--mode web` the version for browsers.
 export default defineConfig(({ mode }) => {
   const web = mode === 'web';
-  // The page may only talk to its own server and to the one with street maps,
+  // The page may only talk to its own server, to the one with street maps, and
+  // for the assistant to OpenRouter and the data services (see web/outside.ts),
   // so files that people open cannot leave their computer.
-  const policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://tiles.openfreemap.org; img-src 'self' data: blob: https://tiles.openfreemap.org; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:";
+  const policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://tiles.openfreemap.org https://openrouter.ai https://www.nomisweb.co.uk https://services1.arcgis.com; img-src 'self' data: blob: https://tiles.openfreemap.org; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:";
   return {
     plugins: [
       svelte(),

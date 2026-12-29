@@ -326,19 +326,17 @@
         {@render themeButton()}
         {@render helpButton()}
       </div>
-      {#if !web}
-        <div class="row">
-          <button onclick={() => (assisting = true)} disabled={opening}>Ask the assistant…</button>
-          <span class="hint">Say what you need. It finds public data and makes the project.</span>
-        </div>
-      {/if}
+      <div class="row">
+        <button onclick={() => (assisting = true)} disabled={opening}>Ask the assistant…</button>
+        <span class="hint">Say what you need. It finds public data and makes the project.</span>
+      </div>
       <div class="row">
         <span>Or try a demo:</span>
         <button onclick={() => tryDemo('zones')} disabled={opening} title="33,755 areas of England with Census 2021 counts">Zones demo…</button>
         <button onclick={() => tryDemo('migration')} disabled={opening} title="Moves between 406 districts of the United Kingdom, 2001 to 2010">Migration demo…</button>
       </div>
       {#if opening}<p class="hint">{web && loading ? `Getting the demo, about ${loading} MB` : 'Opening the project'}</p>{/if}
-      {#if web}<p class="hint">Everything runs in this browser, and your files stay on this computer. Up to 35,672 areas (the LSOAs of England and Wales) and 7,264 zones; the desktop app has no such limits.</p>{/if}
+      {#if web}<p class="hint">Everything runs in this browser, and your files stay on this computer. Only the assistant sends something: your messages and what it finds. Up to 35,672 areas (the LSOAs of England and Wales) and 7,264 zones; the desktop app has no such limits.</p>{/if}
       {#if message}<p class="warning" role="alert">{message}</p>{/if}
       {#if web}
         {#if projects}<h2>Your projects</h2>{/if}
@@ -372,12 +370,10 @@
       {@render helpButton()}
     </header>
     <aside class="left">
-      {#if !web}
-        <div class="tabs" role="group" aria-label="How to work">
-          <button aria-pressed={!assisting} onclick={() => (assisting = false)}>Design</button>
-          <button aria-pressed={assisting} onclick={() => (assisting = true)}>Assistant{chat.answering && !assisting ? ' …' : ''}</button>
-        </div>
-      {/if}
+      <div class="tabs" role="group" aria-label="How to work">
+        <button aria-pressed={!assisting} onclick={() => (assisting = false)}>Design</button>
+        <button aria-pressed={assisting} onclick={() => (assisting = true)}>Assistant{chat.answering && !assisting ? ' …' : ''}</button>
+      </div>
       {#if assisting}<div class="fill"><Assistant {shown} moves={!!view.flows.length} onsettings={look} onsight={see} /></div>{/if}
       <!-- Kept while hidden, with all that was typed. -->
       <div class="by-hand" hidden={assisting}>

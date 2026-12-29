@@ -1,8 +1,8 @@
 // What the window needs, in a browser. The engine runs in a worker on files in
 // memory: files that are opened are copied there, and what is saved comes back
-// as a download. Nothing is sent anywhere.
+// as a download. Nothing is sent anywhere, except by the assistant.
 import { list, remove } from '../web/store';
-import type { Answer, Work } from '../web/worker';
+import type { Answer, ChatNews, Work } from '../web/worker';
 import wasmUrl from '../web/zds_web.wasm?url';
 
 export const web: boolean = true;
@@ -30,8 +30,8 @@ let kept: { id: number; path: string; data: Uint8Array } | undefined;
 let stopping = false;
 /** The indicators shown last, which later commands save. */
 let shown: Work | undefined;
-/** Changed since the browser kept it last. */
-let unsaved = false;
+/** Projects that changed since the browser kept them last. */
+const unsaved = new Set<string>();
 let notKept: (problem: string) => void = () => {};
 /** Lets another tab have the project that is open here. */
 let release = () => {};
@@ -45,6 +45,8 @@ function start(first: Work[], files: [string, Uint8Array][]) {
       const problem = `The engine could not run in this browser: ${event.message}`;
       asked.forEach((a) => a.failed(problem));
       asked.clear();
+      talks.forEach((t) => t.failed(problem));
+      talks.clear();
     };
     made.postMessage({ module, demos: new URL('demo/', document.baseURI).href, files, first });
     return made;
@@ -54,11 +56,30 @@ function start(first: Work[], files: [string, Uint8Array][]) {
 function hear(answer: Answer) {
   if ('steps' in answer) steps = answer.steps;
   else if ('kept' in answer) {
-    kept = answer.kept;
+    const { id, path, data } = answer.kept;
+    if (data) kept = { id, path, data };
+    else if (kept) kept.id = id;
+    atWork = talks.has(id);
     if (stopping) stop();
   } else if ('stored' in answer) {
-    unsaved = answer.stored !== '';
-    if (unsaved) notKept(answer.stored);
+    if (answer.stored) notKept(answer.stored);
+    else unsaved.delete(answer.path);
+  } else if ('chat' in answer) {
+    const { chat } = answer;
+    if (chat.kind !== 'step' || chat.state !== 'running') atWork = false;
+    if (chat.kind === 'keep') conversation = chat.state;
+    else {
+      if (chat.kind === 'project') unsaved.add(chat.path as string);
+      screen_.onmessage(chat);
+    }
+  } else if ('saved' in answer) {
+    answer.saved.forEach(([name, data]) => download(name, data));
+  } else if ('said' in answer) {
+    const { done, answer: found, problem } = answer.said;
+    const talk = talks.get(done);
+    talks.delete(done);
+    if (problem === undefined) talk?.done(found);
+    else talk?.failed(problem);
   } else {
     const found = asked.get(answer.id);
     if (!found) return;
@@ -66,9 +87,12 @@ function hear(answer: Answer) {
     answer.files?.forEach(([name, data]) => download(name, data));
     if (answer.problem !== undefined) return found.failed(answer.problem);
     const { name } = found.work;
-    if (CHANGES.has(name)) unsaved = true;
+    const path = ((name === 'create_project' ? found.work.given.new : found.work.given) as { path?: string }).path;
+    if (CHANGES.has(name)) unsaved.add(name === 'create_project' ? path! : held);
     // A demo is not kept until something is done with it.
-    if (name === 'copy_project' || name === 'open_project' || name === 'create_demo') unsaved = false;
+    if (name === 'copy_project') unsaved.clear();
+    // The one that was open is gone, but one that the assistant made may still be on its way.
+    if (name === 'open_project' || name === 'create_demo') [...unsaved].filter((p) => p !== path).forEach((p) => unsaved.delete(p));
     if (name === 'migration') shown = { name, given: found.work.given };
     found.done(JSON.parse(answer.answer!));
   }
@@ -135,18 +159,26 @@ export const progress = async () => steps;
 function stop() {
   const running = asked.values().next().value;
   if (!running || kept?.id !== running.work.id) return;
-  stopping = false;
   asked.delete(running.work.id);
+  restart();
+  running.done(null);
+}
+
+function restart() {
+  stopping = false;
+  atWork = false;
   worker!.then((w) => w.terminate());
-  const again: Work[] = [{ name: 'open_project', given: { path: kept.path } }];
-  if (shown) again.push(shown);
-  const fresh = start(again, [[kept.path, kept.data]]);
+  const { path, data } = kept!;
+  const again: Work[] = path ? [{ name: 'open_project', given: { path } }] : [];
+  if (path && shown) again.push(shown);
+  const fresh = start(again, path ? [[path, data]] : []);
   worker = fresh;
   kept = undefined;
+  talks.forEach((t) => t.failed('The assistant was interrupted. Send your message again.'));
+  talks.clear();
   // Later ones find the new worker themselves.
   const waiting = [...asked.values()];
   fresh.then((w) => waiting.forEach((a) => w.postMessage(a.work)));
-  running.done(null);
 }
 
 export async function cancel() {
@@ -212,9 +244,91 @@ export async function open({ filters }: { title?: string; filters: Filter[] }): 
 
 addEventListener('beforeunload', (event) => {
   // Reading can be done again, but changes under way would be lost.
-  if (unsaved || [...asked.values()].some(({ work }) => LONG.has(work.name) || CHANGES.has(work.name))) event.preventDefault();
+  if (unsaved.size || atWork || [...asked.values()].some(({ work }) => LONG.has(work.name) || CHANGES.has(work.name))) event.preventDefault();
 });
 
-// The assistant is not in the web version yet.
+// The assistant. Its key is only in the memory of this page, unless the person
+// wants the browser to keep it.
 export class Channel<T> { onmessage: (message: T) => void = () => {}; }
-export const invoke = <T>(name: string, _?: Record<string, unknown>): Promise<T> => Promise.reject(`${name} is only in the desktop app`);
+
+/** What needs answers from the model, by number. */
+const talks = new Map<number, { done: (answer: unknown) => void; failed: (problem: string) => void }>();
+/** The conversation so far, as the engine wants it back. */
+let conversation: unknown;
+/** Where news of the conversation goes. */
+let screen_ = new Channel<ChatNews>();
+/** A tool is running, and hears nothing. */
+let atWork = false;
+/** The answer that is being made. */
+let sending: { id: number; ended: Promise<unknown> } | undefined;
+
+interface Chosen { provider: string; address: string; model: string }
+const saved: { model: Chosen | null; key?: string } = JSON.parse(localStorage.getItem('assistant') ?? '{"model":null}');
+let key = saved.key ?? '';
+
+function talk(what: string, given: Record<string, unknown>) {
+  const id = ++last;
+  const answer = new Promise<unknown>((done, failed) => {
+    talks.set(id, { done, failed });
+    worker ??= start([], []);
+    worker.then((w) => w.postMessage({ talk: { id, what, with: JSON.parse(JSON.stringify(given)) } }), (e) => { talks.delete(id); failed(String(e)); });
+  });
+  return { id, answer };
+}
+
+async function send({ events, ...message }: Record<string, unknown>) {
+  await sending?.ended;
+  if (!saved.model || !key) throw 'Choose a model and type your key first.';
+  screen_ = events as Channel<ChatNews>;
+  // A folder of its own, since kept projects are known by their path.
+  const { id, answer } = talk('chat_send', { ...message, model: saved.model, key, folder: `/projects/${++folders}`, state: conversation });
+  sending = { id, ended: answer.catch(() => {}).then(() => { sending = undefined; }) };
+  await answer;
+}
+
+async function stopTalking() {
+  const mine = sending;
+  if (!mine) return;
+  ask({ name: 'chat_stop', given: {} }).catch(() => {});
+  await Promise.race([mine.ended, new Promise((done) => setTimeout(done, 1000))]);
+  if (sending !== mine) return;
+  // A long tool hears nothing, so it is ended, and the project is as it was before.
+  if (atWork && kept?.id === mine.id) {
+    const waiting = talks.get(mine.id);
+    talks.delete(mine.id);
+    restart();
+    waiting?.done(null);
+  }
+  await mine.ended;
+}
+
+const settings = () => ({ model: saved.model, local: false, folder: null, needs_key: !key, keeps_key: !!saved.key });
+
+const commands: Record<string, (given: Record<string, unknown>) => unknown> = {
+  assistant_settings: settings,
+  assistant_has_key: () => !!key,
+  assistant_models: (given) => talk('assistant_models', { ...given, key: given.key ?? key }).answer,
+  test_assistant: (given) => talk('test_assistant', { ...given, key: given.key ?? key }).answer,
+  save_assistant: ({ model, key: typed, keep }) => {
+    if (typed !== null) key = typed as string;
+    saved.model = model as Chosen;
+    saved.key = keep && key ? key : undefined;
+    localStorage.setItem('assistant', JSON.stringify(saved));
+    return settings();
+  },
+  assistant_jobs: () => ask({ name: 'assistant_jobs', given: {} }),
+  census_categories: (given) => ask({ name: 'census_categories', given }),
+  chat_send: send,
+  chat_decide: (given) => ask({ name: 'chat_decide', given }),
+  chat_stop: stopTalking,
+  chat_new: async () => {
+    await stopTalking();
+    conversation = undefined;
+  },
+  open_source: ({ address }) => {
+    const known = ['https://www.nomisweb.co.uk/', 'https://www.ons.gov.uk/', 'https://services1.arcgis.com/'];
+    if (known.some((k) => (address as string).startsWith(k))) window.open(address as string, '_blank', 'noopener');
+  },
+};
+
+export const invoke = async <T>(name: string, given: Record<string, unknown> = {}): Promise<T> => await commands[name](given) as T;

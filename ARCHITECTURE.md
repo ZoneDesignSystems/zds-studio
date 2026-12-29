@@ -1,6 +1,7 @@
 # Technical architecture
 
-How ZDS Studio is built, and the tools and libraries it uses, as of version 0.14.1.
+How ZDS Studio is built, and the tools and libraries it uses, as of version 0.14.1 and the
+online version that will follow it.
 The [user manual](docs/ZDS_Studio_User_Manual.pdf) explains how to use the program, and
 [docs/methods.md](docs/methods.md) the methods behind it.
 
@@ -9,15 +10,17 @@ editors need an extension.
 
 ## Overview
 
-ZDS Studio groups small areas into contiguous zones. It has four parts:
+ZDS Studio groups small areas into contiguous zones. It has five parts:
 
 - **Engine** (`zds-core`): a Rust library that does all the work.
 - **Command line** (`zds`): a thin layer over the engine.
 - **Desktop app**: a Svelte window inside a Tauri program, which calls the engine directly.
 - **Agent tools** (`zds-agent`): the same work as tools for AI programs, over MCP, and for the assistant in the app.
+- **Online version** (`zds-web`): the same window and the same engine, compiled to WebAssembly, in a browser.
 
-Everything runs on the user's computer. There is no server and no account. The internet is
-used only by the optional street map and the optional assistant.
+Everything runs on the user's computer, also in the online version. There is no server of ours
+and no account. Apart from loading the online version itself, the internet is used only by the
+optional street map and the optional assistant.
 
 ```mermaid
 flowchart TB
@@ -54,22 +57,46 @@ flowchart TB
   tiles["OpenFreeMap<br/>street map"] -.->|"optional, internet"| ui
 ```
 
+In the online version the same window talks to the same engine, inside one browser page:
+
+```mermaid
+flowchart LR
+  subgraph browser["Browser page"]
+    window["Window<br/>the same Svelte code"]
+    subgraph worker["Web worker"]
+      web["Engine: zds-web<br/>WebAssembly, WASI"]
+      memory[("Files in memory")]
+      web <--> memory
+    end
+    kept[("Kept projects<br/>IndexedDB")]
+    window <-->|"messages, JSON"| web
+    memory <--> kept
+  end
+  pages["GitHub Pages<br/>page, engine, demos, guide"] --> window
+  window -.->|"optional"| tiles["OpenFreeMap"]
+  web -.->|"assistant"| router["OpenRouter<br/>and the model's company"]
+  web -.->|"after approval"| data["ONS and Nomis"]
+```
+
 ## Repository
 
 | Path | Contents |
 |---|---|
 | `crates/zds-core` | Engine, with its tests in `tests` |
 | `crates/zds-cli` | The `zds` command |
-| `crates/zds-agent` | Tools for AI agents and the MCP server, which `zds mcp` and `zds-studio mcp` start. With the feature `chat`, which only the app uses: conversations with a model (`chat`), and finding and downloading public data (`data`) |
-| `app/src` | The window: Svelte components and `lib/api.ts`, the typed list of commands |
+| `crates/zds-commands` | What the window can ask the engine, by name and JSON. The desktop app and the online version share it |
+| `crates/zds-web` | The engine and the assistant for a browser |
+| `crates/zds-agent` | Tools for AI agents and the MCP server, which `zds mcp` and `zds-studio mcp` start. With the feature `chat`, which only the app and the online version use: conversations with a model (`chat`), and finding and downloading public data (`data`) |
+| `app/src` | The window: Svelte components and `lib/api.ts`, the typed list of commands. `platform` holds what differs between desktop and browser, and `web` the worker, its files and kept projects |
 | `app/src-tauri` | The desktop program: commands, permissions and installer settings |
 | `demo` | England LSOA 2021 map, and UK districts with migration flows, included in the installers |
+| `app/scripts`, `app/tests` | Building the web engine, and comparing it with the desktop's |
 | `docs` | User manual (Word, and the PDF that *Help* opens, included in the installers), how it is made, the command line, the methods, and the web version |
 | `site` | The presentation page at zonedesignsystems.com |
 
-The four Rust packages form one Cargo workspace and share a version number. Plain
+The five crates and the desktop program form one Cargo workspace and share a version number. Plain
 `cargo build` and `cargo test` leave out the desktop app, because it needs its web files
-built first.
+built first, and `zds-web`, which is only for browsers.
 
 ## Engine
 
@@ -163,8 +190,9 @@ suggestion in trials.
 
 ## Desktop app
 
-The window never reads files or computes zones. It calls 17 commands, listed in
-`app/src/lib/api.ts` and implemented in `crates/zds-commands`, which the web version shares ([docs/web-design.md](docs/web-design.md)).
+The window never reads files or computes zones. Its 42 commands for the engine are
+listed in `app/src/lib/api.ts` and implemented in `crates/zds-commands`, which the online version shares. A few more, for
+progress, the manual and the assistant, are in `app/src-tauri` and, for browsers, in `app/src/platform/web.ts`.
 
 - **Open project.** The Rust side holds one open project and its map in memory behind a lock.
 - **Long tasks.** Commands that may take time run off the main thread, so the window stays responsive.
@@ -182,7 +210,26 @@ The window never reads files or computes zones. It calls 17 commands, listed in
 | `NewProject`, `AddFields` | Import a map; add fields from a map or CSV |
 | `Design`, `Criteria`, `Curve` | Goals, settings, and choosing the number of zones |
 | `MapView`, `Results`, `Export` | Map, results of each run, and saving to a file |
+| `StudyView`, `BorderPanel`, `Links` | Studies of all zonings, how certain borders are, and links edited on the map |
+| `AddFlows`, `MigrationPanel`, `DistanceModel`, `ScaleEffects` | Migration flows, indicators, the model of distance, and the effect of the zones |
+| `Assistant`, `AssistantSettings`, `CensusList` | The conversation, the choice of model, and census variables to tick |
+| `KeptProjects` | Projects that the browser keeps (online version only) |
 | `CopyProject` | Exporting the whole project, full or lite |
+
+## Online version
+
+[docs/web-design.md](docs/web-design.md) has the details, the limits and the tests. In short:
+
+- **Same code.** `zds-web` compiles the engine, the commands and the agent tools for `wasm32-wasip1`, a target with
+  ordinary files. So SQLite, shapefiles and the other formats work as on the desktop. `$platform` stands for
+  `desktop.ts` or `web.ts`, chosen when the window is built.
+- **Worker.** The engine runs beside the page, on one processor core and without a graphics card. It hears nothing while it
+  works, so Cancel ends the worker and starts another with the copy of the project taken just before.
+- **Files.** They live in memory. Chosen files are copied there, and saved ones arrive as downloads.
+- **Kept projects.** After each change the whole project is written to IndexedDB. A lock keeps two tabs from changing the
+  same project.
+- **Limits.** 35,672 areas and 7,264 zones.
+- **Publishing.** A GitHub workflow, started by hand, builds the site, the app and the guide, and puts them on GitHub Pages.
 
 ## Project file
 
@@ -309,6 +356,42 @@ is said, and each `measure_migration` sends back a `Sight` (flows, areas or zone
 Public data are matched by GSS codes. Districts with the codes used until 2010 are translated with the ONS list of December 2011,
 and ten districts that were recoded later match under either code.
 
+### On the desktop and in a browser
+
+The tools, the prompt, the guide and the conversation loop are the same code. What a browser lacks is replaced in `zds-agent`
+where it is compiled for one:
+
+| | Desktop | Browser |
+|---|---|---|
+| Models | LM Studio, Ollama, Claude, OpenAI, Gemini, OpenRouter, others | OpenRouter |
+| A tool runs | In a thread of its own | In the worker, one at a time |
+| Requests (`chat/http.rs`, `data/web.rs`) | `reqwest` | Sent by the worker (`host.rs`, `app/src/web/outside.ts`) |
+| Waiting for a decision on a download | The tool waits | The tool ends, and runs again after the decision |
+| Stop during a long tool | The tool is told to stop | The worker is ended; project and conversation go back to before the tool |
+| The conversation is kept by | The desktop program | The page, which gives it back with each message |
+| Left out | | Reading the person's files, and the ONS file of moves between districts, which other web pages may not read |
+
+```mermaid
+sequenceDiagram
+  actor Person
+  participant Page
+  participant Worker as Worker (engine)
+  participant Model as OpenRouter
+  participant Data as ONS and Nomis
+  Person->>Page: message
+  Page->>Worker: message, panels, conversation, key
+  Worker->>Model: conversation and tools
+  Model-->>Worker: wants to get data
+  Worker->>Data: what is there?
+  Worker-->>Page: offer
+  Person->>Page: accepts
+  Page->>Worker: decision
+  Worker->>Data: download
+  Worker-->>Page: project made, shown on the map
+  Worker->>Model: what came of it
+  Model-->>Page: answer, part by part through the worker
+```
+
 ## Tools and libraries
 
 Versions are those locked in `Cargo.lock` and `app/package-lock.json`.
@@ -324,11 +407,12 @@ Versions are those locked in `Cargo.lock` and `app/package-lock.json`.
 | calamine | 0.41.0 | Excel and OpenDocument tables |
 | rmcp | 3.17.0 | Model Context Protocol, for AI programs |
 | schemars | 1.2.3 | Descriptions of what each agent tool takes |
-| tokio | 1.55.0 | Waiting for messages of AI programs |
+| tokio | 1.55.0 | Waiting for messages of AI programs, and the assistant's conversation |
 | dirs | 6.0.0 | The documents folder |
-| reqwest | 0.13 | Requests to data services and to models that speak like OpenAI (app only) |
-| anthropic | 0.5.0 | Anthropic's own library, for Claude (app only) |
-| keyring | 4.2 | Keys of AI services in the key store of the operating system (app only) |
+| reqwest | 0.13.5 | Requests to data services and to models that speak like OpenAI (desktop app only) |
+| url | 2.5.9 | Checking and building web addresses (assistant only) |
+| anthropic | 0.5.0 | Anthropic's own library, for Claude (desktop app only) |
+| keyring | 4.2.0 | Keys of AI services in the key store of the operating system (desktop app only) |
 | encoding_rs | 0.8.44 | Text encodings of shapefiles |
 | crs-definitions | 0.6.0 | Definitions of EPSG coordinate systems |
 | proj4rs | 0.3.1 | Converting coordinates for the screen |
@@ -346,12 +430,15 @@ Versions are those locked in `Cargo.lock` and `app/package-lock.json`.
 | tempfile | 3.27.0 | Temporary files in tests |
 | rust_xlsxwriter | 0.107.0 | Excel files for tests |
 
-### Desktop app
+### Window, desktop and online
 
 | Library | Version | Used for |
 |---|---|---|
 | Tauri (`tauri`, `tauri-build`) | 2.13.1, 2.8.1 | Desktop window, commands and installers |
 | Tauri dialog plugin | 2.9.0 | Windows for choosing files |
+| Tauri opener plugin | 2.7.3 | Opening the manual and the pages of data sources |
+| browser_wasi_shim | 0.4.2 | Files in memory for the engine (online version) |
+| fflate | 0.8.4 | Zip files (online version) |
 | Svelte | 5.63.0 | User interface |
 | TypeScript | 6.0.3 | Typed code for the window |
 | MapLibre GL JS | 6.23.1 | Interactive map |
@@ -367,6 +454,8 @@ browser, which keeps the installers small.
 |---|---|
 | Rust, 2024 edition (built with 1.94.1) | Engine, command line and desktop program |
 | Node.js (built with 24.14.0) and npm | Building the window |
+| clang and wasi-sysroot 35 | Compiling the C parts, such as SQLite, for the browser |
+| GitHub Pages | The website, the online version and the guide |
 | WGSL | Programs that run on the graphics card |
 | OpenFreeMap | Street map, optional |
 | ONS Census 2021 and LSOA boundaries | Demo |
@@ -378,10 +467,15 @@ browser, which keeps the installers small.
   give it no general access to files or programs.
 - A content security policy limits internet requests of the window to OpenFreeMap. Its servers can see which
   area is on screen. With "Street map" off and without the assistant, the app makes no internet requests.
+  Online, the page may also reach its own server, OpenRouter, Nomis and the map service of the ONS. The worker has its own list of
+  addresses, because the policy of a page does not hold for its workers.
 - The assistant's tools reach only the fixed addresses of the ONS and Nomis, never one that a model wrote. Downloads wait
   inside the engine for the person's click on the card. A model has no tool that could answer for them, and each offer counts once.
 - Keys of AI services are kept in the key store of the operating system, one for each address. They are never written to a file, a
-  project or the window, and never sent without encryption.
+  project or the window, and never sent without encryption, except to a model on this computer.
+- Online, the key is only in the memory of the page, unless the person ticks *Keep the key in this browser*. It is then in the browser's
+  local storage, where others who use the browser could find it.
+- Online, kept projects can be opened by anyone who uses the same browser on that computer.
 - An AI program can write only in one folder, never replaces a file, and only reads projects kept elsewhere.
   It starts ZDS Studio itself, so no port is open. What it reads goes to its own model, which may be in the cloud.
 - A project contains the source data, so take care when sharing one.
@@ -397,7 +491,16 @@ npm run check               # type checking
 npm run tauri build         # app and installers, in target/release/bundle
 ```
 
-On Windows this makes an NSIS `.exe` and an MSI installer. They are not signed. The code is written
+The online version is built and compared with the desktop engine by:
+
+```
+cd app
+npm run engine              # needs clang, wasi-sysroot and the wasm32-wasip1 target
+npm run test:web            # 56 commands to both engines, all answers and 23 files compared
+npm run build:web           # the page, in app/dist-web
+```
+
+On Windows `npm run tauri build` makes an NSIS `.exe` and an MSI installer. They are not signed. The code is written
 for Windows, macOS and Linux, but only Windows has been tested.
 
 The tests cover goals, contiguity, search, minimum zone size, number of zones, graphics card,
@@ -446,6 +549,7 @@ The questions were also used to improve the tools and the guide, mostly with Qwe
 | Engine separate from the app | The app and command line give the same results, and the engine can be tested alone |
 | Tauri | The Rust engine is called directly, and installers stay small |
 | GeoPackage for projects | One file holds everything, and GIS programs and SQL can read it |
+| One engine for desktop and browser | The online version gives the same zones, and every method is written once |
 | Every result kept as rows | Any result can be joined to the map and drawn by zone |
 | CPU by default | It is quick enough for most work; the card pays off with large maps and many starts |
 | wgpu | One GPU program for NVIDIA, AMD, Intel and Apple cards, with no separate toolkit to install |

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { web } from '$platform';
   import * as api from './api';
   import AssistantSettings from './AssistantSettings.svelte';
   import CensusList from './CensusList.svelte';
@@ -31,7 +32,7 @@
   if (!chat.settings) api.assistantSettings().then((s) => (chat.settings = s)).catch(() => {});
 
   const examples = ['Group small areas in Leeds into 12 zones with about the same population', 'Zones of England and Wales that keep people who move inside', 'What census variables are there?'];
-  const ready = $derived(!!chat.settings?.model);
+  const ready = $derived(!!chat.settings?.model && !chat.settings.needs_key);
   const waiting = $derived(chat.answering && !chat.entries.some((e) => (e.who === 'step' && e.state === 'running') || (e.who === 'offer' && e.state === 'open')) && chat.entries.at(-1)?.who !== 'assistant');
 
   /** A job was chosen that the assistant does not know of yet. */
@@ -86,7 +87,7 @@
 <div class="chat">
   <div class="top row">
     <span class="hint model" title={chat.settings?.local ? 'The model runs on this computer' : 'The model runs at a service on the internet'}>
-      {#if chat.settings?.model}{chat.settings.model.model} · {chat.settings.local ? 'on this computer' : 'online'}{:else}No model chosen{/if}
+      {#if chat.settings?.model}{chat.settings.model.model} · {chat.settings.needs_key ? 'needs your key' : web ? 'through OpenRouter' : chat.settings.local ? 'on this computer' : 'online'}{:else}No model chosen{/if}
     </span>
     <button class="link" onclick={() => (setting = true)} disabled={chat.answering}>{ready ? 'Change' : 'Choose'}</button>
     {#if chat.entries.length}<button class="link" onclick={startAgain}>New chat</button>{/if}
@@ -97,9 +98,10 @@
       {#if ready}
         {#each onsettings ? own : examples as example (example)}<button class="choice" onclick={() => say(example)}>{example}</button>{/each}
       {:else}
-        <p class="hint">It needs a model: one from a service such as Claude, OpenAI, Gemini or OpenRouter, or one that runs on this computer.</p>
-        <button class="primary" onclick={() => (setting = true)}>Choose a model…</button>
+        <p class="hint">{#if web}It needs a model, which you use through your own account at OpenRouter. The desktop app can also use a model on your own computer.{:else}It needs a model: one from a service such as Claude, OpenAI, Gemini or OpenRouter, or one that runs on this computer.{/if}</p>
+        <button class="primary" onclick={() => (setting = true)}>{chat.settings?.model ? 'Type your key…' : 'Choose a model…'}</button>
       {/if}
+      {#if web}<p class="hint">Your messages and what the tools find, such as names of files and fields, totals and zones, go to OpenRouter and the company that runs the model. Maps and tables themselves stay in this browser. Requests for public data go to the Office for National Statistics and Nomis.</p>{/if}
     {/if}
     {#each chat.entries as entry, i}
       {#if entry.who === 'person'}
@@ -140,7 +142,7 @@
             </div>
           {/each}
           {#if entry.state === 'open'}
-            <p class="hint">{entry.offer.adds ? `Added to the project “${entry.offer.project}”. The files are kept` : `Saved with the new project “${entry.offer.project}”`} in {chat.settings?.folder ?? 'your documents'}.</p>
+            <p class="hint">{#if web}{entry.offer.adds ? 'Added to' : 'Saved in the new'} project “{entry.offer.project}”, which this browser keeps.{:else}{entry.offer.adds ? `Added to the project “${entry.offer.project}”. The files are kept` : `Saved with the new project “${entry.offer.project}”`} in {chat.settings?.folder ?? 'your documents'}.{/if}</p>
             {#if !enough(entry)}<p class="warning">Keep at least one{entry.offer.adds ? '' : ' variable'}.</p>{/if}
             <div class="row">
               <button class="primary" onclick={() => decide(entry, true)} disabled={!enough(entry)}>Download</button>

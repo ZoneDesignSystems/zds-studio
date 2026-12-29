@@ -10,7 +10,10 @@ mod design;
 pub mod panel;
 mod files;
 pub mod guide;
+#[cfg(all(feature = "chat", target_family = "wasm"))]
+pub mod host;
 mod jobs;
+#[cfg(not(target_family = "wasm"))]
 pub mod mcp;
 mod migration;
 mod projects;
@@ -22,6 +25,13 @@ pub use tools::{Tool, tools};
 use serde_json::Value;
 use std::{path::{Path, PathBuf}, sync::Mutex};
 use zds_core::{Error, Project};
+
+/// The largest maps and designs of the web version: as many areas as England
+/// and Wales have LSOAs (Census 2021), and as many zones as they have MSOAs.
+/// With the usual settings such a design takes about one to four minutes, since
+/// a browser gives the engine one processor core.
+pub const WEB_MOST_AREAS: usize = 35_672;
+pub const WEB_MOST_ZONES: usize = 7_264;
 
 /// What a tool gives back, for the model to read.
 pub type Answer = Result<Value, Error>;
@@ -51,6 +61,8 @@ pub struct Workshop {
     seen: Mutex<Option<panel::Sight>>,
     /// The project that was made or changed last, until someone asks.
     changed: Mutex<Option<PathBuf>>,
+    /// Told how far a tool has come, where nothing else can ask meanwhile.
+    watcher: Option<fn(usize, usize)>,
     #[cfg(feature = "chat")]
     desk: Option<std::sync::Arc<data::Desk>>,
 }
@@ -60,10 +72,14 @@ impl Workshop {
         std::fs::create_dir_all(&folder)?;
         Ok(Self {
             folder: std::path::absolute(folder)?, tools: tools(), jobs: Default::default(), busy: Mutex::new(()),
-            guest: Mutex::new(None), panel: Mutex::new(None), moves: Mutex::new(None), seen: Mutex::new(None), changed: Mutex::new(None),
+            guest: Mutex::new(None), panel: Mutex::new(None), moves: Mutex::new(None), seen: Mutex::new(None), changed: Mutex::new(None), watcher: None,
             #[cfg(feature = "chat")]
             desk: None,
         })
+    }
+
+    pub fn with_watcher(self, watcher: fn(usize, usize)) -> Self {
+        Self { watcher: Some(watcher), ..self }
     }
 
     /// Adds the tools that look for public data. The person at the desk
@@ -89,8 +105,7 @@ impl Workshop {
     }
 
     fn is_guest(&self, project: &Project) -> bool {
-        let guest = self.guest.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|p| p.canonicalize().ok());
-        guest.is_some() && guest == project.path().canonicalize().ok()
+        self.guest.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|guest| same_place(guest, project.path()))
     }
 
     /// The Design panel, if this project is the one that is open.
@@ -124,6 +139,7 @@ impl Workshop {
     }
 
     /// `ZDS Studio` in the documents of the person who uses the computer.
+    #[cfg(not(target_family = "wasm"))]
     pub fn usual_folder() -> Option<PathBuf> {
         Some(dirs::document_dir()?.join("ZDS Studio"))
     }
@@ -181,7 +197,7 @@ impl Workshop {
     /// Opens a project to change. Only the agent's own may be.
     pub(crate) fn change(&self, name: &str) -> Result<Project, Error> {
         let project = self.look(name)?;
-        let own = project.path().parent().and_then(|p| p.canonicalize().ok()) == self.folder.canonicalize().ok();
+        let own = project.path().parent().is_some_and(|p| same_place(p, &self.folder));
         if own || self.is_guest(&project) {
             self.touch(project.path());
             Ok(project)
@@ -192,6 +208,15 @@ impl Workshop {
     pub(crate) fn turn(&self) -> std::sync::MutexGuard<'_, ()> {
         self.busy.lock().unwrap_or_else(|e| e.into_inner())
     }
+}
+
+/// Whether two paths lead to the same file or folder, which has to be there.
+fn same_place(a: &Path, b: &Path) -> bool {
+    // In a browser there are no links, and paths are always written the same way.
+    if cfg!(target_family = "wasm") {
+        return a == b;
+    }
+    matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
 /// A name for a project out of whatever a model wrote.

@@ -67,17 +67,19 @@ impl Workshop {
         let job = Arc::new(Job {
             number: self.jobs.last.fetch_add(1, Ordering::Relaxed) + 1,
             tool: tool.to_owned(),
-            control: Control::default(),
+            control: Control::new(self.watcher),
             started: Instant::now(),
             answer: Mutex::new(None),
         });
         let (workshop, own) = (self.clone(), job.clone());
-        std::thread::spawn(move || {
+        let work = move || {
             let run = || workshop.tools()[at].run(&workshop, arguments, &own.control);
             // A fault in one tool must not end the whole conversation.
             let answer: Answer = catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|_| input("ZDS Studio had an internal fault in this tool"));
             *own.answer.lock().unwrap_or_else(|e| e.into_inner()) = Some(answer.map_err(|e| e.to_string()));
-        });
+        };
+        // A browser gives the engine one thread, so there it is done before this returns.
+        if cfg!(target_family = "wasm") { work() } else { drop(std::thread::spawn(work)) }
         Ok(job)
     }
 

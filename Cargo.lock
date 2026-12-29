@@ -6998,6 +6998,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "url",
  "zds-core",
 ]
 
@@ -7062,8 +7063,11 @@ dependencies = [
 name = "zds-web"
 version = "0.14.1"
 dependencies = [
+ "serde",
  "serde_json",
+ "zds-agent",
  "zds-commands",
+ "zds-core",
 ]
 
 [[package]]

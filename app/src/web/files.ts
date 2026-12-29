@@ -101,12 +101,12 @@ export class Files {
     this.folder(path.split('/').filter(Boolean)).contents.clear();
   }
 
-  /** Forgets all in a folder except the subfolder with this file. */
-  keepOnly(path: string, file: string) {
+  /** Forgets all in a folder except the subfolders with these files. */
+  keepOnly(path: string, ...files: string[]) {
     const parts = path.split('/').filter(Boolean);
-    const name = file.split('/').filter(Boolean)[parts.length];
+    const names = files.map((f) => f.split('/').filter(Boolean)[parts.length]);
     const { contents } = this.folder(parts);
-    [...contents.keys()].filter((k) => k !== name).forEach((k) => contents.delete(k));
+    [...contents.keys()].filter((k) => !names.includes(k)).forEach((k) => contents.delete(k));
   }
 
   /** Empties a folder, and gives the files that were in it. */

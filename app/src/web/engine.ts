@@ -1,6 +1,7 @@
 // Runs the engine (crates/zds-web) on files in memory.
 import { ConsoleStdout, OpenFile, File as Plain, WASI } from '@bjorn3/browser_wasi_shim';
 import { Files } from './files';
+import type { Request } from './outside';
 
 interface Exports extends Record<string, unknown> {
   memory: WebAssembly.Memory;
@@ -12,6 +13,14 @@ interface Exports extends Record<string, unknown> {
   answer(): number;
 }
 
+/** What the assistant needs. Without it, there is none. */
+export interface Outside {
+  news(what: unknown): void;
+  ask(request: Request): number;
+  forget(number: number): void;
+  get(what: { url: string; form: string | null }): [status: number, data: Uint8Array];
+}
+
 /** The engine stopped for good, and has to be started again. */
 export class Stopped extends Error {}
 
@@ -19,14 +28,29 @@ export class Engine {
   private exports: Exports;
   private why = '';
 
-  constructor(module: WebAssembly.Module, files: Files, onprogress: (finished: number, planned: number) => void) {
+  constructor(module: WebAssembly.Module, files: Files, onprogress: (finished: number, planned: number) => void, outside?: Outside) {
     const say = () => ConsoleStdout.lineBuffered((line) => console.warn(line));
     const wasi = new WASI([], [], [new OpenFile(new Plain([])), say(), say(), files.open()], { debug: false });
+    const given = (at: number, length: number) => JSON.parse(this.text(at, length));
+    let got = new Uint8Array();
     const instance = new WebAssembly.Instance(module, {
       wasi_snapshot_preview1: wasi.wasiImport,
       page: {
         progress: onprogress,
         failed: (at: number, length: number) => { this.why = this.text(at, length); },
+        news: (at: number, length: number) => outside?.news(given(at, length)),
+        ask: (at: number, length: number) => outside?.ask(given(at, length)) ?? 0,
+        forget: (number: number) => outside?.forget(number),
+        fetch: (at: number, length: number) => {
+          const [status, data] = outside?.get(given(at, length)) ?? [0, new Uint8Array()];
+          got = data as Uint8Array<ArrayBuffer>;
+          return status;
+        },
+        fetched_length: () => got.length,
+        fetched: (to: number) => {
+          new Uint8Array(this.exports.memory.buffer).set(got, to >>> 0);
+          got = new Uint8Array();
+        },
       },
     });
     this.exports = instance.exports as Exports;

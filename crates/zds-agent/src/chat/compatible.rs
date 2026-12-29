@@ -1,10 +1,9 @@
 //! Services that speak like OpenAI's chat completions: LM Studio, Ollama,
 //! OpenAI, Google, OpenRouter and many others.
 
-use super::{Call, Done, Model, Provider, read_arguments};
+use super::{Call, Done, Model, Provider, http::{Ask, Lost, Reply as Heard, send}, read_arguments};
 use crate::Tool;
 use serde_json::{Value, json};
-use std::{sync::OnceLock, time::Duration};
 
 pub(super) struct Talk {
     model: Model,
@@ -15,31 +14,18 @@ pub(super) struct Talk {
     brief: bool,
 }
 
-fn client() -> &'static reqwest::Client {
-    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    // A local model may first have to be loaded, which takes minutes.
-    CLIENT.get_or_init(|| reqwest::Client::builder().connect_timeout(Duration::from_secs(10)).read_timeout(Duration::from_secs(600)).build().expect("the settings are fixed"))
-}
-
-fn with_key(request: reqwest::RequestBuilder, model: &Model) -> reqwest::RequestBuilder {
-    match &model.key {
-        Some(key) => request.bearer_auth(key),
-        None => request,
-    }
-}
-
-fn lost(model: &Model, e: &reqwest::Error) -> String {
-    match model.provider {
-        _ if !e.is_connect() && !e.is_timeout() => "The connection to the AI service broke off. Try again.".into(),
-        Provider::LmStudio => "LM Studio does not answer. Open it, load a model, and turn on its local server.".into(),
-        Provider::Ollama => "Ollama does not answer. Open it first.".into(),
+fn lost(model: &Model, how: Lost) -> String {
+    match (how, model.provider) {
+        (Lost::Broken, _) => "The connection to the AI service broke off. Try again.".into(),
+        (_, Provider::LmStudio) => "LM Studio does not answer. Open it, load a model, and turn on its local server.".into(),
+        (_, Provider::Ollama) => "Ollama does not answer. Open it first.".into(),
         _ => "The AI service cannot be reached. Check the address and the internet connection.".into(),
     }
 }
 
 /// What went wrong, in plain words.
-async fn refused(answer: reqwest::Response) -> String {
-    let status = answer.status().as_u16();
+async fn refused(answer: Heard) -> String {
+    let status = answer.status;
     let text = answer.text().await.unwrap_or_default();
     let body: Value = serde_json::from_str(&text).unwrap_or_default();
     // Google wraps it in a list.
@@ -71,12 +57,11 @@ fn explain(status: u16, said: &str) -> String {
 pub(super) async fn list(model: &Model) -> Result<Vec<String>, String> {
     // Many of its models cannot use tools, or work only on batches of requests.
     let wanted = if model.provider == Provider::OpenRouter { "?supported_parameters=tools&endpoints=/api/v1/chat/completions" } else { "" };
-    let request = with_key(client().get(format!("{}/models{wanted}", model.address()?)), model).timeout(Duration::from_secs(20));
-    let answer = request.send().await.map_err(|e| lost(model, &e))?;
-    if !answer.status().is_success() {
+    let answer = send(Ask::read(format!("{}/models{wanted}", model.address()?), &model.key, 20)).await.map_err(|e| lost(model, e))?;
+    if !answer.is_good() {
         return Err(refused(answer).await);
     }
-    let body: Value = answer.json().await.map_err(|_| "The address answers, but not like an AI service.".to_owned())?;
+    let body: Value = answer.text().await.ok().and_then(|t| serde_json::from_str(&t).ok()).ok_or("The address answers, but not like an AI service.")?;
     let names = body["data"].as_array().into_iter().flatten().filter_map(|m| m["id"].as_str());
     // Google puts a folder in front, and services list models for other uses too.
     let other = ["embed", "whisper", "tts", "dall-e", "image", "moderation", "transcribe", "realtime", "audio"];
@@ -93,11 +78,17 @@ async fn loaded(model: &Model) -> Vec<String> {
     let ask = async {
         let address = model.address().ok()?;
         let url = format!("{}/api/v0/models", address.strip_suffix("/v1")?);
-        let answer = with_key(client().get(url), model).timeout(Duration::from_secs(5)).send().await.ok()?;
-        answer.json::<Value>().await.ok()
+        let answer = send(Ask::read(url, &model.key, 5)).await.ok()?;
+        serde_json::from_str::<Value>(&answer.text().await.ok()?).ok()
     };
     let body = ask.await.unwrap_or_default();
     body["data"].as_array().into_iter().flatten().filter(|m| m["state"] == "loaded").filter_map(|m| m["id"].as_str().map(str::to_owned)).collect()
+}
+
+/// What came of a call, as the service wants it.
+pub(super) fn told(done: &Done) -> Value {
+    let text = if done.failed { format!("Error: {}", done.text) } else { done.text.clone() };
+    json!({ "role": "tool", "tool_call_id": done.id, "content": text })
 }
 
 impl Talk {
@@ -118,16 +109,27 @@ impl Talk {
         }
     }
 
+    /// Goes on with an earlier conversation. Calls without an answer get one, or
+    /// services would refuse it.
+    #[cfg(target_family = "wasm")]
+    pub(super) fn restore(&mut self, messages: Vec<Value>) {
+        self.messages.truncate(1);
+        self.messages.extend(messages.into_iter().skip(1));
+        let answered: Vec<Value> = self.messages.iter().filter(|m| m["role"] == "tool").map(|m| m["tool_call_id"].clone()).collect();
+        // Only the last message with calls can lack some.
+        let calls = self.messages.iter().rev().find(|m| m["role"] == "assistant").and_then(|m| m["tool_calls"].as_array()).cloned();
+        for call in calls.into_iter().flatten().filter(|c| !answered.contains(&c["id"])) {
+            self.messages.push(json!({ "role": "tool", "tool_call_id": call["id"], "content": "Error: this was stopped before it was done, and nothing of it was kept" }));
+        }
+    }
+
     /// All that was said, as the service gets it.
     pub(super) fn messages(&self) -> &[Value] {
         &self.messages
     }
 
     pub(super) fn give(&mut self, done: Vec<Done>) {
-        for d in done {
-            let text = if d.failed { format!("Error: {}", d.text) } else { d.text };
-            self.messages.push(json!({ "role": "tool", "tool_call_id": d.id, "content": text }));
-        }
+        self.messages.extend(done.iter().map(told));
     }
 
     pub(super) async fn answer(&mut self, told: &mut (dyn FnMut(&str) + Send)) -> Result<Vec<Call>, String> {
@@ -145,16 +147,16 @@ impl Talk {
 
     async fn listen(&mut self, wish: Option<&str>, told: &mut (dyn FnMut(&str) + Send)) -> Result<Reply, String> {
         let mut answer = self.ask(wish).await?;
-        if self.brief && answer.status().as_u16() == 400 {
+        if self.brief && answer.status == 400 {
             self.brief = false;
             answer = self.ask(wish).await?;
         }
-        if !answer.status().is_success() {
+        if !answer.is_good() {
             return Err(refused(answer).await);
         }
         let mut reply = Reply::default();
         let mut waiting = Vec::new();
-        while let Some(bytes) = answer.chunk().await.map_err(|e| lost(&self.model, &e))? {
+        while let Some(bytes) = answer.part().await.map_err(|e| lost(&self.model, e))? {
             waiting.extend_from_slice(&bytes);
             // Letters can be split between two parts, but lines are whole.
             while let Some(end) = waiting.iter().position(|b| *b == b'\n') {
@@ -166,7 +168,7 @@ impl Talk {
         Ok(reply)
     }
 
-    async fn ask(&self, wish: Option<&str>) -> Result<reqwest::Response, String> {
+    async fn ask(&self, wish: Option<&str>) -> Result<Heard, String> {
         let mut body = json!({ "model": self.model.model, "messages": self.messages, "tools": self.tools, "stream": true });
         if self.brief {
             body["reasoning_effort"] = "low".into();
@@ -174,7 +176,8 @@ impl Talk {
         if let (Some(wish), Some(messages)) = (wish, body["messages"].as_array_mut()) {
             messages.push(json!({ "role": "user", "content": wish }));
         }
-        with_key(client().post(&self.url), &self.model).json(&body).send().await.map_err(|e| lost(&self.model, &e))
+        let ask = Ask { url: self.url.clone(), key: self.model.key.clone(), body: Some(body.to_string()), limit: None };
+        send(ask).await.map_err(|e| lost(&self.model, e))
     }
 }
 

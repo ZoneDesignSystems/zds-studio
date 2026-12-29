@@ -454,6 +454,9 @@ export interface AssistantSettings {
   model: AssistantModel | null;
   local: boolean;
   folder: string | null;
+  /** Only in a browser, which forgets the key unless it should keep it. */
+  needs_key?: boolean;
+  keeps_key?: boolean;
 }
 
 /** Files that the assistant would like to download. */
@@ -482,7 +485,8 @@ export const assistantSettings = () => invoke<AssistantSettings>('assistant_sett
 export const assistantHasKey = (model: AssistantModel) => invoke<boolean>('assistant_has_key', { model });
 export const assistantModels = (model: AssistantModel, key: string | null) => invoke<string[]>('assistant_models', { model, key });
 export const testAssistant = (model: AssistantModel, key: string | null) => invoke<void>('test_assistant', { model, key });
-export const saveAssistant = (model: AssistantModel, key: string | null) => invoke<AssistantSettings>('save_assistant', { model, key });
+/** `keep` is for a browser: whether it keeps the key. */
+export const saveAssistant = (model: AssistantModel, key: string | null, keep = false) => invoke<AssistantSettings>('save_assistant', { model, key, keep });
 /** What the Design panel holds, for the assistant. */
 export interface Panel {
   name: string;

@@ -75,13 +75,13 @@ def write(d, VERSION):
     d.figure("streets", "Zones over the street map", 11.5)
 
     d.h2("Using it in a browser", "browser")
-    d.p("The online version at [zonedesignsystems.com/app](https://zonedesignsystems.com/app/) needs no installation. It is the same app, and your data stay on your computer. {browser-differences} lists what differs.")
+    d.p("The online version at [zonedesignsystems.com/app](https://zonedesignsystems.com/app/) needs no installation. It is the same app, and your data stay on your computer, except for what the assistant sends ({model-choice}). {browser-differences} lists what differs.")
     d.table("browser-differences", "How the online version differs from the Windows app", (4, 11.5), ("Subject", "In the browser"), [
         ("Size", "Maps of up to 35,672 areas, the number of LSOAs in England and Wales, and designs of up to 7,264 zones, the number of MSOAs. For more, use the Windows app."),
         ("Speed", "It uses one processor core and no graphics card, so large maps take longer. Finding the number of zones for all of England takes minutes."),
         ("Projects", "The browser keeps a project after each change, and lists it on the first screen under *Your projects*. It is kept only in that browser on that computer, where anyone who uses it can open or remove it. Clearing the browser's data removes it too, so choose **Export project…** for a copy that is safe or that you can open in the Windows app. A demo is kept once you change it."),
         ("Files", "What you save arrives in your downloads. For a shapefile, choose all its parts together, or a `.zip` that holds them."),
-        ("Assistant", "Not available yet.")])
+        ("Assistant", "It works through your own account at OpenRouter only. The key is forgotten when you close or reload the page, unless you tick **Keep the key in this browser**. Do not do that on a shared computer. A conversation is lost when you close the page, but its projects are kept. The assistant cannot read your files, so add them yourself with the buttons of the app. It cannot download the moves of people between districts.")])
 
     # 2 ---------------------------------------------------------------------------
     d.h1("Projects and data")

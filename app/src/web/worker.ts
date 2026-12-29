@@ -2,6 +2,7 @@
 import { unzipSync, zipSync } from 'fflate';
 import { Engine, Stopped } from './engine';
 import { Files } from './files';
+import { Models, get, type Heard } from './outside';
 import { read, write } from './store';
 
 export interface Work {
@@ -14,11 +15,20 @@ export interface Work {
   /** Instead of a command: files that the person chose, and the kinds wanted. */
   chosen?: { folder: string; files: [string, Uint8Array][]; wanted: string[] };
 }
+/** Something of the assistant that needs answers from the model. */
+export interface Talk { id: number; what: string; with: Record<string, unknown> }
+export type ChatNews = { kind: string } & Record<string, unknown>;
 export type Answer =
   | { steps: [number, number] }
-  | { kept: { id: number; path: string; data: Uint8Array } }
+  /** Before something that may be stopped: the project as it is, or nothing if the last copy is still right. */
+  | { kept: { id: number; path: string; data?: Uint8Array } }
   /** The browser has the project as it is now, or this was the problem. */
-  | { stored: string }
+  | { stored: string; path: string }
+  /** For the conversation. */
+  | { chat: ChatNews }
+  /** Files that the assistant saved. */
+  | { saved: [string, Uint8Array][] }
+  | { said: { done: number; answer?: unknown; problem?: string } }
   | { id: number; answer?: string; problem?: string; files?: [string, Uint8Array][] };
 interface Begin { module: WebAssembly.Module; demos: string; files: [string, Uint8Array][]; first: Work[] }
 
@@ -32,6 +42,17 @@ let begin: Begin;
 let engine: Engine;
 let project = '';
 let told = 0;
+/** Whether the page has a copy of the project as it is now. */
+let copied = false;
+/** What the assistant is doing: its requests, its step, and where it puts new projects. */
+const talks = new Set<number>();
+let talking = false;
+let step: ChatNews | undefined;
+let folder = '';
+const models = new Models((heard) => then(() => {
+  engine.call('heard', heard satisfies Heard);
+  return talkOn();
+}));
 /** The indicators shown last, which a new engine has to know again before they can be saved. */
 let seen: Work | undefined;
 
@@ -42,9 +63,79 @@ function fresh() {
     const now = performance.now();
     if (now - told > 100 || finished >= planned) {
       told = now;
-      tell({ steps: [finished, planned] });
+      if (talking && step) tell({ chat: { ...step, percent: planned ? Math.floor((100 * Math.min(finished, planned)) / planned) : null } });
+      else tell({ steps: [finished, planned] });
     }
-  });
+  }, { news, ask: (request) => models.ask(request), forget: (number) => models.forget(number), get });
+}
+
+/** What the assistant tells. */
+function news(what: unknown) {
+  const { chat, ...said } = what as { chat?: ChatNews; done: number };
+  if (!chat) {
+    talks.delete(said.done);
+    if (!talks.size) folder = '';
+    return tell({ said });
+  }
+  if (chat.kind === 'step') step = chat.state === 'running' ? chat : undefined;
+  if (chat.kind === 'project') {
+    if (chat.path === project) copied = false;
+    store(chat.path as string);
+  }
+  tell({ chat });
+}
+
+/** Gives the page a copy of the project, to go back to if it ends this worker. */
+async function keep(id: number) {
+  // What is being stored would be lost.
+  await storing;
+  const data = copied ? undefined : files.read(project)?.slice() ?? new Uint8Array();
+  copied = true;
+  tell({ kept: { id, path: project, data } }, data ? [data] : []);
+}
+
+/** Lets the assistant go on as far as it can. */
+async function talkOn() {
+  if (!talks.size) return;
+  let paused = false;
+  talking = true;
+  try {
+    paused = engine.call('talk_on', {}) === 'true';
+  } catch (e) {
+    recover();
+  }
+  talking = false;
+  const made = results();
+  if (made.length) tell({ saved: made }, made.map(([, data]) => data));
+  if (!paused) return;
+  // A tool comes next, during which nothing is heard. Before that, messages may come in.
+  await keep(Math.max(...talks));
+  setTimeout(() => then(talkOn), 0);
+}
+
+function talk({ id, what, with: given }: Talk) {
+  talks.add(id);
+  if (what === 'chat_send') folder = given.folder as string;
+  try {
+    engine.call('talk', { id, what, with: given });
+  } catch (e) {
+    if (e instanceof Stopped) return recover();
+    talks.delete(id);
+    return tell({ said: { done: id, problem: String(e) } });
+  }
+  return talkOn();
+}
+
+/** Starts another engine after a fault. The files are still there, and SQLite undoes what was half written. */
+function recover(but?: string) {
+  models.forgetAll();
+  fresh();
+  if (project && but !== 'open_project') engine.call('open_project', { path: project });
+  if (seen && but !== 'migration') engine.call(seen.name, seen.given);
+  talks.forEach((done) => tell({ said: { done, problem: 'The engine stopped, perhaps because this needs more memory than a browser gives. The project is as it was before. Try something smaller, or the desktop app.' } }));
+  talks.clear();
+  step = undefined;
+  folder = '';
 }
 
 /** Gets a demo, which is compressed because servers may not do that. */
@@ -98,7 +189,9 @@ function command({ name, given }: Work) {
     if (name === 'migration') seen = { name, given };
     if (['open_project', 'create_project', 'create_demo'].includes(name)) {
       project = ((name === 'create_project' ? given.new : given) as { path: string }).path;
-      files.keepOnly('/projects', project);
+      // The assistant may still work with others that it made for the same message.
+      files.keepOnly('/projects', project, folder || project);
+      copied = false;
       files.clear('/in');
       files.clear('/demo');
       seen = undefined;
@@ -106,35 +199,33 @@ function command({ name, given }: Work) {
     return answer;
   } catch (e) {
     if (!(e instanceof Stopped)) throw e;
-    // The files are still there, and SQLite undoes what was half written.
-    fresh();
-    if (project && name !== 'open_project') engine.call('open_project', { path: project });
-    if (seen && name !== 'migration') engine.call(seen.name, seen.given);
+    copied = false;
+    recover(name);
     throw `The engine stopped, perhaps because this needs more memory than a browser gives. The project is as it was before. The desktop app can do more. (${e.message})`;
   }
 }
 
-/** Set while the project is being stored, and whether it has changed since that began. */
+/** Set while projects are being stored, and those that changed since that began. */
 let storing: Promise<void> | undefined;
-let again = false;
+const changed = new Set<string>();
 
-/** Has the browser keep the project. Changes that come quickly are stored together. */
-function store() {
-  if (storing) return void (again = true);
-  storing = (async () => {
-    let problem = '';
-    do {
-      again = false;
+/** Has the browser keep a project. Changes that come quickly are stored together. */
+function store(path: string) {
+  changed.add(path);
+  storing ??= (async () => {
+    for (const path of changed) {
+      // Added again if it changes in the meantime, and then its turn comes once more.
+      changed.delete(path);
+      let problem = '';
       try {
-        const data = files.read(project);
-        if (data) await write(project, data);
-        problem = '';
+        const data = files.read(path);
+        if (data) await write(path, data);
       } catch (e) {
         problem = String(e);
       }
-    } while (again);
+      if (!changed.has(path)) tell({ stored: problem, path });
+    }
     storing = undefined;
-    tell({ stored: problem });
   })();
 }
 
@@ -151,14 +242,14 @@ async function work(asked: Work & { id: number }) {
     }
     // Another project takes the place of this one, or the page may end the worker.
     if (long || ['open_project', 'create_project', 'create_demo'].includes(name)) await storing;
-    if (long) {
-      const data = files.read(project)?.slice() ?? new Uint8Array();
-      tell({ kept: { id, path: project, data } }, [data]);
-    }
+    if (long) await keep(id);
+    if (changes) copied = false;
     const answer = command(asked);
     const made = results();
     tell({ id, answer, files: made }, made.map(([, data]) => data));
-    if (changes) store();
+    if (changes) store(project);
+    // It may have waited for this.
+    if (name === 'chat_decide' || name === 'chat_stop') await talkOn();
   } catch (e) {
     files.take('/out');
     tell({ id, problem: String(e) });
@@ -166,9 +257,13 @@ async function work(asked: Work & { id: number }) {
 }
 
 let queue: Promise<unknown> = Promise.resolve();
-onmessage = (event: MessageEvent<Begin | (Work & { id: number })>) => {
+/** Does something after all that was asked before. */
+const then = (what: () => unknown) => void (queue = queue.then(what).catch((e) => console.error(e)));
+
+onmessage = (event: MessageEvent<Begin | { talk: Talk } | (Work & { id: number })>) => {
   const message = event.data;
-  if (!('module' in message)) return void (queue = queue.then(() => work(message)));
+  if ('talk' in message) return then(() => talk(message.talk));
+  if (!('module' in message)) return then(() => work(message));
   begin = message;
   message.files.forEach(([path, data]) => files.write(path, data));
   fresh();

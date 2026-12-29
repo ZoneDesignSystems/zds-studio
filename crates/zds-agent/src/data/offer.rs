@@ -6,7 +6,9 @@ use crate::{Answer, Workshop, input, plain_name, projects, tidy};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::{collections::{HashMap, HashSet}, path::Path, sync::{Mutex, atomic::{AtomicU64, Ordering}, mpsc::{RecvTimeoutError, Sender, channel}}, time::Duration};
+use std::{collections::{HashMap, HashSet}, path::Path, sync::{Mutex, atomic::{AtomicU64, Ordering}}};
+#[cfg(not(target_family = "wasm"))]
+use std::{sync::mpsc::{RecvTimeoutError, Sender, channel}, time::Duration};
 use zds_core::{table::Value as Cell, Control, Error, Fields, Layer, Project, ReadOptions, flows::FlowOptions};
 
 const LICENCE: &str = "Open Government Licence v3.0";
@@ -14,13 +16,27 @@ const MOVES: &str = "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommuni
 const MOVES_SHEET: &str = "IM2025-T2";
 const DECLINED: &str = "the person declined; ask what they would like instead, and do not offer the same again";
 /// Larger maps are slow to design with.
-const MOST_AREAS: usize = 40_000;
+const MOST_AREAS: usize = if cfg!(target_family = "wasm") { crate::WEB_MOST_AREAS } else { 40_000 };
+/// The service does not let web pages read the file of moves.
+const NO_MOVES: &str = "moves of people cannot be downloaded in the web version. The person can add a file of moves with the button Add migration flows, or use the desktop app. Offer the data without moves if that still helps";
 
 /// Where the person sits: offers are shown there, and answered.
 pub struct Desk {
     last: AtomicU64,
+    #[cfg(not(target_family = "wasm"))]
     open: Mutex<HashMap<u64, Sender<Vec<usize>>>>,
+    #[cfg(target_family = "wasm")]
+    asked: Mutex<Asked>,
     show: Box<dyn Fn(Offer) + Send + Sync>,
+}
+
+/// What is offered now, and what the person decided about it. A tool cannot
+/// wait in a browser, so it is run again, and must offer the very same.
+#[cfg(target_family = "wasm")]
+#[derive(Default)]
+struct Asked {
+    waiting: Option<(u64, String)>,
+    decided: Option<(String, Vec<usize>)>,
 }
 
 /// Files that an agent would like to download.
@@ -47,8 +63,62 @@ pub struct Item {
 
 impl Desk {
     pub fn new(show: impl Fn(Offer) + Send + Sync + 'static) -> Self {
-        Self { last: AtomicU64::new(0), open: Default::default(), show: Box::new(show) }
+        Self {
+            last: AtomicU64::new(0),
+            #[cfg(not(target_family = "wasm"))]
+            open: Default::default(),
+            #[cfg(target_family = "wasm")]
+            asked: Default::default(),
+            show: Box::new(show),
+        }
     }
+}
+
+#[cfg(target_family = "wasm")]
+impl Desk {
+    fn asked(&self) -> std::sync::MutexGuard<'_, Asked> {
+        self.asked.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The person's decision: the items to download, or none.
+    pub fn decide(&self, number: u64, accepted: Vec<usize>) -> bool {
+        let mut asked = self.asked();
+        let Some((_, what)) = asked.waiting.take_if(|(n, _)| *n == number) else { return false };
+        asked.decided = Some((what, accepted));
+        true
+    }
+
+    /// Whether the last tool ended only because the person has to decide first.
+    pub(crate) fn is_waiting(&self) -> bool {
+        self.asked().waiting.is_some()
+    }
+
+    pub(crate) fn withdraw(&self) {
+        *self.asked() = Asked::default();
+    }
+
+    fn ask(&self, project: &str, adds: bool, items: &[Item], _: &Control) -> Result<Vec<usize>, Error> {
+        let what = json!([project, adds, items]).to_string();
+        if let Some((same, accepted)) = self.asked().decided.take()
+            && same == what
+        {
+            return Ok(accepted);
+        }
+        let number = self.last.fetch_add(1, Ordering::Relaxed) + 1;
+        self.asked().waiting = Some((number, what));
+        (self.show)(Offer { number, project: project.into(), adds, items: items.to_vec() });
+        input("the person has not decided yet")
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl Desk {
+    /// Here a tool waits itself.
+    pub(crate) fn is_waiting(&self) -> bool {
+        false
+    }
+
+    pub(crate) fn withdraw(&self) {}
 
     fn open(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Sender<Vec<usize>>>> {
         self.open.lock().unwrap_or_else(|e| e.into_inner())
@@ -174,6 +244,9 @@ pub(crate) fn offer_data(workshop: &Workshop, a: OfferData, control: &Control) -
     }
     if a.variables.is_empty() {
         return input("choose at least one variable; without one there is nothing to design zones by");
+    }
+    if a.moves && cfg!(target_family = "wasm") {
+        return input(NO_MOVES);
     }
     if a.moves && a.areas != Level::Districts {
         return input("moves of people are there only between districts; use districts as areas, or leave the moves out");
@@ -352,6 +425,9 @@ pub(crate) fn offer_more(workshop: &Workshop, a: OfferMore, control: &Control) -
     let Some(desk) = workshop.desk() else { return input("nobody is there to agree to a download") };
     if a.variables.is_empty() && !a.moves {
         return input("choose at least one variable");
+    }
+    if a.moves && cfg!(target_family = "wasm") {
+        return input(NO_MOVES);
     }
     if a.population.is_some() && !a.moves {
         return input("population is only for moves");
