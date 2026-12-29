@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { open, saveProject, web } from '$platform';
+  import { open, saveProject, web, whenNotKept } from '$platform';
   import { tick } from 'svelte';
   import AddFields from './lib/AddFields.svelte';
   import * as api from './lib/api';
   import Assistant from './lib/Assistant.svelte';
   import { chat, followMigration, followProjects, type Made, type Step } from './lib/chat.svelte';
   import CopyProject from './lib/CopyProject.svelte';
+  import KeptProjects from './lib/KeptProjects.svelte';
+  import Modal from './lib/Modal.svelte';
   import AddFlows from './lib/AddFlows.svelte';
   import Design from './lib/Design.svelte';
   import MapView from './lib/MapView.svelte';
@@ -30,11 +32,14 @@
   let zoning = $state.raw<api.Zoning>();
   let borders = $state.raw<api.Borders>();
   let selected = $state<number | null>(null);
-  let dialog = $state<'new' | 'map' | 'csv' | 'copy' | 'flows' | 'remove'>();
+  let dialog = $state<'new' | 'map' | 'csv' | 'copy' | 'flows' | 'remove' | 'open'>();
   let message = $state('');
+  whenNotKept((problem) => (message = `The browser could not keep this project, perhaps because its storage is full. Use Export project to save it. (${problem})`));
   let opening = $state(false);
   /** Size of the demo that is being downloaded. */
   let loading = $state(0);
+  /** How many the browser keeps. */
+  let projects = $state(0);
   let running = $state(false);
   /** Zonings are being compared for migration. */
   let comparing = $state(false);
@@ -333,8 +338,12 @@
         <button onclick={() => tryDemo('migration')} disabled={opening} title="Moves between 406 districts of the United Kingdom, 2001 to 2010">Migration demo…</button>
       </div>
       {#if opening}<p class="hint">{web && loading ? `Getting the demo, about ${loading} MB` : 'Opening the project'}</p>{/if}
-      {#if web}<p class="hint">Everything runs in this browser, and your files stay on this computer. Export the project to keep it. Up to 35,672 areas (the LSOAs of England and Wales) and 7,264 zones; the desktop app has no such limits.</p>{/if}
+      {#if web}<p class="hint">Everything runs in this browser, and your files stay on this computer. Up to 35,672 areas (the LSOAs of England and Wales) and 7,264 zones; the desktop app has no such limits.</p>{/if}
       {#if message}<p class="warning" role="alert">{message}</p>{/if}
+      {#if web}
+        {#if projects}<h2>Your projects</h2>{/if}
+        <KeptProjects busy={opening} onopen={openPath} oncount={(n) => (projects = n)} />
+      {/if}
       {#if recent.length}
         <h2>Recent projects</h2>
         <ul>
@@ -358,7 +367,7 @@
       </label>
       {@render themeButton()}
       <button onclick={() => (dialog = 'new')} disabled={working}>New…</button>
-      <button onclick={chooseProject} disabled={working}>Open…</button>
+      <button onclick={() => (web ? (dialog = 'open') : chooseProject())} disabled={working}>Open…</button>
       <button onclick={() => (dialog = 'copy')} disabled={working}>Export project…</button>
       {@render helpButton()}
     </header>
@@ -427,6 +436,16 @@
 {/if}
 
 {#if dialog === 'new'}<NewProject onclose={() => (dialog = undefined)} oncreated={show} />{/if}
+{#if view && dialog === 'open'}
+  <Modal title="Open a project" onclose={() => (dialog = undefined)}>
+    <KeptProjects busy={opening} current={view.path} onopen={openPath} />
+    {#if message}<p class="warning" role="alert">{message}</p>{/if}
+    <div class="actions">
+      <button onclick={() => (dialog = undefined)}>Cancel</button>
+      <button class="primary" onclick={chooseProject} disabled={opening}>Choose a file…</button>
+    </div>
+  </Modal>
+{/if}
 {#if view && dialog === 'copy'}
   <CopyProject {view} shown={studyId === undefined && runId !== undefined ? { run: runId, rank } : undefined} onclose={() => (dialog = undefined)} ondone={(text) => { dialog = undefined; message = text; }} />
 {/if}

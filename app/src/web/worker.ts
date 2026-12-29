@@ -2,18 +2,23 @@
 import { unzipSync, zipSync } from 'fflate';
 import { Engine, Stopped } from './engine';
 import { Files } from './files';
+import { read, write } from './store';
 
 export interface Work {
   name: string;
   given: Record<string, unknown>;
   /** The page may stop it, so it first gets a copy of the project to go back to. */
   long?: boolean;
+  /** The project is different afterwards, so the browser keeps it again. */
+  changes?: boolean;
   /** Instead of a command: files that the person chose, and the kinds wanted. */
   chosen?: { folder: string; files: [string, Uint8Array][]; wanted: string[] };
 }
 export type Answer =
   | { steps: [number, number] }
   | { kept: { id: number; path: string; data: Uint8Array } }
+  /** The browser has the project as it is now, or this was the problem. */
+  | { stored: string }
   | { id: number; answer?: string; problem?: string; files?: [string, Uint8Array][] };
 interface Begin { module: WebAssembly.Module; demos: string; files: [string, Uint8Array][]; first: Work[] }
 
@@ -104,12 +109,43 @@ function command({ name, given }: Work) {
   }
 }
 
+/** Set while the project is being stored, and whether it has changed since that began. */
+let storing: Promise<void> | undefined;
+let again = false;
+
+/** Has the browser keep the project. Changes that come quickly are stored together. */
+function store() {
+  if (storing) return void (again = true);
+  storing = (async () => {
+    let problem = '';
+    do {
+      again = false;
+      try {
+        const data = files.read(project);
+        if (data) await write(project, data);
+        problem = '';
+      } catch (e) {
+        problem = String(e);
+      }
+    } while (again);
+    storing = undefined;
+    tell({ stored: problem });
+  })();
+}
+
 async function work(asked: Work & { id: number }) {
-  const { id, name, given, long, chosen } = asked;
+  const { id, name, given, long, changes, chosen } = asked;
   try {
     if (chosen) return tell({ id, answer: JSON.stringify(choose(chosen)) });
     if (name === 'create_demo') await demo(given.demo as string);
     for (const at of [given.path, (given.new as { path?: string } | undefined)?.path]) if (typeof at === 'string') files.folderOf(at);
+    if (name === 'open_project' && !files.read(given.path as string)) {
+      const data = await read(given.path as string);
+      if (!data) throw 'The browser no longer has this project.';
+      files.write(given.path as string, data);
+    }
+    // Another project takes the place of this one, or the page may end the worker.
+    if (long || ['open_project', 'create_project', 'create_demo'].includes(name)) await storing;
     if (long) {
       const data = files.read(project)?.slice() ?? new Uint8Array();
       tell({ kept: { id, path: project, data } }, [data]);
@@ -117,6 +153,7 @@ async function work(asked: Work & { id: number }) {
     const answer = command(asked);
     const made = results();
     tell({ id, answer, files: made }, made.map(([, data]) => data));
+    if (changes) store();
   } catch (e) {
     files.take('/out');
     tell({ id, problem: String(e) });

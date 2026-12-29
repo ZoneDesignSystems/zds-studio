@@ -21,5 +21,11 @@ export const openManual = () => invoke<void>('open_manual');
 /** Asks where to keep a new project. */
 export const saveProject = (title: string, name: string) => save({ title, defaultPath: name, filters: [{ name: 'ZDS project', extensions: ['gpkg'] }] });
 
+/** Projects are ordinary files here, so there is nothing for the window to keep. */
+export interface Kept { path: string; bytes: number; changed: number }
+export const keptProjects = async (): Promise<Kept[]> => [];
+export const removeKept = async (_: string) => {};
+export const whenNotKept = (_: (problem: string) => void) => {};
+
 /** Lets the title bar follow the colours, where the system allows it. */
 export const showTheme = (theme: 'dark' | 'light') => void getCurrentWindow().setTheme(theme).catch(() => {});

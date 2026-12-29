@@ -8,8 +8,8 @@ in two versions, not a separate one.
 
 | Step | What | State |
 |---|---|---|
-| 1 | Open a demo or an own map, design zones, see them, export them | Works locally, not yet published |
-| 2 | The rest of the Design tab: number of zones, border certainty, studies, projects kept by the browser | The engine gives the desktop's answers. Not yet tried in the page, and projects are not kept yet |
+| 1 | Open a demo or an own map, design zones, see them, export them | Published on 29 December 2026 |
+| 2 | The rest of the Design tab: number of zones, border certainty, studies, projects kept by the browser | Works in Edge, not yet published |
 | 3 | Migration | The engine gives the desktop's answers. The demo opens in the page; the rest is not yet tried there |
 | 4 | Assistant, with OpenRouter first | Not started. Hidden on the web |
 | 5 | Several processor cores, if needed | Not started |
@@ -23,8 +23,12 @@ in two versions, not a separate one.
   the page both send a name and JSON to its `call`.
 - **Files.** They live in memory (`app/src/web/files.ts`), on top of
   [browser_wasi_shim](https://github.com/bjorn3/browser_wasi_shim). A chosen file is copied
-  there, and what the user saves comes back as a download. Closing the page loses what was
-  not exported, so the browser asks first.
+  there, and what the user saves comes back as a download.
+- **Kept projects.** After each command that changes the project, the worker writes the whole
+  file to IndexedDB (`app/src/web/store.ts`), so closing the page loses nothing. Changes that
+  come while it writes are stored together afterwards. If the browser refuses, for example
+  because its storage is full, the window says so, and the browser asks before the page is
+  closed. A lock keeps two tabs from changing the same project. Demos are kept once changed.
 - **Worker.** The engine runs beside the page (`app/src/web/worker.ts`). It cannot hear
   anything while it works, so Cancel ends it and starts another with the copy of the project
   that was taken just before.
@@ -81,8 +85,9 @@ two to five minutes. The goals were equal totals, and equal totals with similar 
 ## Differences from the desktop
 
 - One processor core, and no graphics card.
-- Slowest: how certain borders are. On 406 districts it took 69 s, and finding the number of
-  zones for all of England will take minutes.
+- Slowest: how certain borders are. On 406 districts it took 69 s in one case and 31 s in
+  another. Finding the number of zones for all of England and designing them took just under
+  4 minutes (one goal, similar values, in Edge).
 - Sines and cosines can differ in the 16th digit. Scores and zones are the same.
 
 ## Tests
@@ -108,8 +113,7 @@ npm run build:web                   # the page, in app/dist-web
 npm run preview:web
 ```
 
-`.github/workflows/web.yml` does the same and publishes, only when started by hand. It has
-not run yet.
+`.github/workflows/web.yml` does the same and publishes, only when started by hand.
 
 The page is 52 MB with demos and manual. A first visit downloads about 5 MB (if the server
 compresses, as GitHub Pages does for many kinds of file), the England demo 18 MB and the UK

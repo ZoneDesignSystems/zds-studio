@@ -79,7 +79,7 @@ def write(d, VERSION):
     d.table("browser-differences", "How the online version differs from the Windows app", (4, 11.5), ("Subject", "In the browser"), [
         ("Size", "Maps of up to 35,672 areas, the number of LSOAs in England and Wales, and designs of up to 7,264 zones, the number of MSOAs. For more, use the Windows app."),
         ("Speed", "It uses one processor core and no graphics card, so large maps take longer. Finding the number of zones for all of England takes minutes."),
-        ("Projects", "They are not kept when you close the page. Choose **Export project…** to save yours, and **Open project…** to go on with it later, here or in the Windows app."),
+        ("Projects", "The browser keeps a project after each change, and lists it on the first screen under *Your projects*. It is kept only in that browser on that computer, where anyone who uses it can open or remove it. Clearing the browser's data removes it too, so choose **Export project…** for a copy that is safe or that you can open in the Windows app. A demo is kept once you change it."),
         ("Files", "What you save arrives in your downloads. For a shapefile, choose all its parts together, or a `.zip` that holds them."),
         ("Assistant", "Not available yet.")])
 
