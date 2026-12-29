@@ -3,9 +3,12 @@
 //   npm run engine             smallest and fastest, takes minutes
 //   npm run engine -- quick    for trying things out
 //
-// Needs Python with Pillow for the guide (npm run guide), clang, `rustup target add wasm32-wasip1`, and WASI_SYSROOT: the folder
+// There are two: one with threads, for browsers that let the page use several
+// processor cores, and one without.
+//
+// Needs Python with Pillow for the guide (npm run guide), clang, `rustup target add wasm32-wasip1 wasm32-wasip1-threads`, and WASI_SYSROOT: the folder
 // of the wasi-sysroot from https://github.com/WebAssembly/wasi-sdk/releases
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,11 +21,18 @@ if (!sysroot || !existsSync(sysroot)) throw new Error('Set WASI_SYSROOT to the f
 const profile = process.argv[2] === 'quick' ? 'release' : 'web';
 const llvm = process.platform === 'win32' ? 'C:/PROGRA~1/LLVM/bin/' : '';
 // SQLite cannot find a folder for its temporary files, and all files are in memory anyway.
-execFileSync('cargo', ['build', '-p', 'zds-web', '--profile', profile, '--target', 'wasm32-wasip1'], {
-  cwd: root, stdio: 'inherit',
-  env: { CC_wasm32_wasip1: `${llvm}clang`, AR_wasm32_wasip1: `${llvm}llvm-ar`, CFLAGS_wasm32_wasip1: `--sysroot=${sysroot}`, LIBSQLITE3_FLAGS: '-DSQLITE_TEMP_STORE=3', ...process.env },
+const build = (target, flags, name) => new Promise((done, failed) => {
+  const at = target.replaceAll('-', '_');
+  spawn('cargo', ['build', '-p', 'zds-web', '--profile', profile, '--target', target], {
+    cwd: root, stdio: 'inherit',
+    env: { [`CC_${at}`]: `${llvm}clang`, [`AR_${at}`]: `${llvm}llvm-ar`, [`CFLAGS_${at}`]: `--sysroot=${sysroot}${flags}`, LIBSQLITE3_FLAGS: '-DSQLITE_TEMP_STORE=3', ...process.env },
+  }).on('error', failed).on('close', (code) => {
+    if (code) return failed(new Error(`cargo failed for ${target}`));
+    copyFileSync(join(root, 'target', target, profile, 'zds_web.wasm'), join(app, 'src/web', name));
+    done();
+  });
 });
-copyFileSync(join(root, 'target/wasm32-wasip1', profile, 'zds_web.wasm'), join(app, 'src/web/zds_web.wasm'));
+await Promise.all([build('wasm32-wasip1', '', 'zds_web.wasm'), build('wasm32-wasip1-threads', ' -pthread', 'zds_web_threads.wasm')]);
 
 mkdirSync(join(app, 'web-files'), { recursive: true });
 copyFileSync(join(root, 'docs/ZDS_Studio_User_Manual.pdf'), join(app, 'web-files/ZDS_Studio_User_Manual.pdf'));

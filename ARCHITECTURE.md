@@ -223,7 +223,10 @@ progress, the manual and the assistant, are in `app/src-tauri` and, for browsers
 - **Same code.** `zds-web` compiles the engine, the commands and the agent tools for `wasm32-wasip1`, a target with
   ordinary files. So SQLite, shapefiles and the other formats work as on the desktop. `$platform` stands for
   `desktop.ts` or `web.ts`, chosen when the window is built.
-- **Worker.** The engine runs beside the page, on one processor core and without a graphics card. It hears nothing while it
+- **Several cores.** The same code is also built for `wasm32-wasip1-threads`. If the browser lets workers share
+  memory, up to 8 helper workers run the threads of Rayon; otherwise the engine without threads is used. A service
+  worker (`isolate.js`) adds the headers that this needs. See `docs/web-design.md`.
+- **Worker.** The engine runs beside the page, without a graphics card. It hears nothing while it
   works, so Cancel ends the worker and starts another with the copy of the project taken just before.
 - **Files.** They live in memory. Chosen files are copied there, and saved ones arrive as downloads.
 - **Kept projects.** After each change the whole project is written to IndexedDB. A lock keeps two tabs from changing the
@@ -496,7 +499,7 @@ The online version is built and compared with the desktop engine by:
 
 ```
 cd app
-npm run engine              # needs clang, wasi-sysroot and the wasm32-wasip1 target
+npm run engine              # needs clang, wasi-sysroot and the targets wasm32-wasip1 and wasm32-wasip1-threads
 npm run test:web            # 56 commands to both engines, all answers and 23 files compared
 npm run build:web           # the page, in app/dist-web
 ```

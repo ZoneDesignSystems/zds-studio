@@ -1,10 +1,12 @@
 // Gives the same commands to the engine of the desktop and to the one of the
 // web version, and compares every answer and every exported file.
-//   npm run test:web            (after npm run engine)
+//   npm run test:web            (after npm run engine; both without and with threads)
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { Worker as Thread } from 'node:worker_threads';
+import { Board, Crew } from '../src/web/crew';
 import { Engine } from '../src/web/engine';
 import { Files } from '../src/web/files';
 
@@ -73,7 +75,21 @@ let begun = performance.now();
 const native = execFileSync('cargo', ['run', '-q', '--release', '-p', 'zds-commands', '--example', 'answer', '--', `${root}/demo`], { cwd: root, input, maxBuffer: 1e9 }).toString().split('\n');
 console.log(`desktop: ${Math.round(performance.now() - begun)} ms, with starting`);
 
-const engine = new Engine(new WebAssembly.Module(readFileSync(process.argv[2])), files, () => {});
+// Node has other workers than browsers.
+(globalThis as { Worker: unknown }).Worker = class {
+  onmessage?: (e: { data: unknown }) => void;
+  onerror?: (e: Error) => void;
+  private thread = new Thread(`const { parentPort } = require('node:worker_threads'); globalThis.onmessage = null; globalThis.postMessage = (m) => parentPort.postMessage(m);
+    import(${JSON.stringify(new URL('helper.mjs', import.meta.url).href)}).then(() => parentPort.on('message', (data) => globalThis.onmessage({ data })));`, { eval: true });
+  constructor() {
+    this.thread.on('message', (data) => this.onmessage?.({ data })).on('error', (e) => this.onerror?.(e));
+  }
+  postMessage(m: unknown) { this.thread.postMessage(m); }
+  terminate() { void this.thread.terminate(); }
+};
+const cores = Number(process.argv[3] ?? 0);
+const crew = cores ? await Crew.gather(cores, new Board()) : undefined;
+const engine = new Engine(new WebAssembly.Module(readFileSync(process.argv[2])), files, () => {}, undefined, crew);
 let wrong = 0;
 /** Without what differs between any two runs: times, durations and folders. */
 const same = (key: string, value: unknown) => (['created_at', 'seconds', 'path', 'most_zones'].includes(key) ? undefined : value);
@@ -94,7 +110,7 @@ steps.forEach((step, i) => {
     console.log(`DIFFERENT ${name}\n  desktop ${a.slice(from, from + 200)}\n  web     ${b.slice(from, from + 200)}`);
   } else console.log(`same ${name} ${Math.round(performance.now() - at)} ms${a.startsWith('!') ? ` (${a})` : ''}`);
 });
-console.log(`web: ${Math.round(performance.now() - begun)} ms`);
+console.log(`web${cores ? ` with ${cores} threads` : ''}: ${Math.round(performance.now() - begun)} ms`);
 
 // SQLite writes times and free space, so databases are compared by size only.
 const made = new Map(files.take('/out'));
@@ -107,7 +123,6 @@ for (const name of expected) {
   if (!ok) { wrong++; console.log(`DIFFERENT ${name} ${a.length} ${b.length}`); }
 }
 console.log(`${expected.length} files compared`);
-if (process.argv[3]) for (const [name, data] of made) writeFileSync(join(process.argv[3], name), data);
 rmSync(folder, { recursive: true });
 console.log(wrong ? `${wrong} differences` : 'No differences.');
 process.exit(wrong ? 1 : 0);

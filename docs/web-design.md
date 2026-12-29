@@ -12,7 +12,7 @@ in two versions, not a separate one.
 | 2 | The rest of the Design tab: number of zones, border certainty, studies, projects kept by the browser | Works in Edge; from 0.15.0 |
 | 3 | Migration | Works in Edge; from 0.15.0 |
 | 4 | Assistant, with OpenRouter first | Works in Edge; from 0.15.0 |
-| 5 | Several processor cores, if needed | Not started |
+| 5 | Several processor cores | Works in Edge, Firefox and WebKit; not yet published |
 
 ## How it works
 
@@ -38,12 +38,47 @@ in two versions, not a separate one.
   service of the ONS. The worker has its own list (`app/src/web/outside.ts`), since the
   policy of a page does not hold for its workers.
 
+## Several cores
+
+The engine is built twice: for `wasm32-wasip1`, and for `wasm32-wasip1-threads`. The second
+runs the parallel code of the desktop (Rayon) unchanged, so the zones are the same for any
+number of cores.
+
+- **Helpers.** Before the engine works, its worker gathers one helper worker for each core
+  (`app/src/web/crew.ts`, `helper.ts`), at most 8. They share its memory, and only work out
+  numbers: files and the assistant stay with the engine.
+- **Isolation.** Browsers share memory only on a page that is isolated from others, which
+  takes two headers (`Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`) that
+  GitHub Pages cannot send. A small service worker, `isolate.js`, adds them to the page and
+  its workers. It stores nothing. A first visit therefore loads the page twice, before
+  anything is shown. To take it away one day, publish an `isolate.js` that unregisters itself.
+- **One core.** If the service worker is refused, as in some private windows, if the browser
+  cannot share memory, or if a helper does not start, the engine without threads is used.
+  Only one of the two is downloaded.
+- **Progress and faults.** While the engine works it tells nothing, so it and its helpers
+  write how far they are on a board in shared memory, which the page reads ten times a
+  second. A helper that stops for good says so there: the engine would wait for it for ever,
+  so the page ends it and goes back to the copy of the project.
+- **How much faster.** Measured on 29 December 2026 on an Intel i9-13900K:
+
+  | Work | 1 core | 4 | 8 | 12 or more |
+  |---|---|---|---|---|
+  | England, 1,000 zones, one goal (Edge) | 4.2 s | 2.0 s | 1.9 s | 1.7 s |
+  | England, 1,000 zones, two goals (Edge) | 18.8 s | 6.8 s | 6.2 s | 6.4 s |
+  | The same in the desktop engine | 16.1 s | 6.1 s | 5.2 s | 5.5 s |
+  | Certain borders, 406 districts (Node) | 69 s | 20 s | | 9 s |
+
+  Designs gain little beyond 4 cores, on the desktop too, because the last steps improve
+  only the few best zonings.
+- **Memory.** `crates/zds-web/build.rs` and `crew.ts` hold the same limits, 64 MB at first
+  and 4 GB at most.
+
 ## Assistant
 
 The tools, the prompt and the conversation are those of the desktop (`crates/zds-agent`),
 in the same engine. What a browser cannot do is done in another way there:
 
-- **No threads.** An answer is worked out in steps. The worker calls `talk_on` whenever
+- **No waiting.** An answer is worked out in steps. The worker calls `talk_on` whenever
   something came: a part of an answer, a decision, a wish to stop. A tool runs in one go.
 - **Requests.** The worker sends those to the model and passes on the parts as they come.
   Tools wait for data services with a synchronous request, which only workers may make.
@@ -109,18 +144,18 @@ two to five minutes. The goals were equal totals, and equal totals with similar 
 
 ## Differences from the desktop
 
-- One processor core, and no graphics card.
-- Slowest: how certain borders are. On 406 districts it took 69 s in one case and 31 s in
+- At most 8 processor cores, and no graphics card.
+- Slowest with one core: how certain borders are. On 406 districts it took 69 s in one case and 31 s in
   another. Finding the number of zones for all of England and designing them took just under
   4 minutes (one goal, similar values, in Edge).
 - Sines and cosines can differ in the 16th digit. Scores and zones are the same.
 
 ## Tests
 
-`npm run test:web` gives 56 commands to both engines, and compares every answer and 23
+`npm run test:web` gives 56 commands to the desktop engine and to both web engines, the second with 4 threads, and compares every answer and 23
 exported files. GeoPackages are compared by size, since SQLite writes times into them. The
-page itself was tried in Edge only, under a sub-path as on GitHub Pages: Firefox, Safari and
-phones are still to be tried.
+page itself was tried in Edge, and a design of England also in Firefox and WebKit, the engine of
+Safari. Safari itself and phones are still to be tried.
 
 One lesson: SQLite found no folder for its temporary files, which it needs for large
 removals, so removing flows failed in 0.14.1 online. It now keeps them in memory
@@ -133,7 +168,7 @@ up the memory of V8, the engine of Chrome and Edge. It is now a table made by
 ## Building
 
 ```
-rustup target add wasm32-wasip1     # and install clang
+rustup target add wasm32-wasip1 wasm32-wasip1-threads     # and install clang
 WASI_SYSROOT=<folder>               # wasi-sysroot from the wasi-sdk releases
 cd app
 npm run engine                      # "npm run engine -- quick" while developing
@@ -153,4 +188,5 @@ demo 7 MB.
 - [GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits): 1 GB for a site, about 100 GB a month
 - [wasi-sdk](https://github.com/WebAssembly/wasi-sdk): the C library for SQLite and zstd
 - [browser_wasi_shim](https://github.com/bjorn3/browser_wasi_shim), MIT or Apache 2.0
+- [SharedArrayBuffer and its security requirements](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer#security_requirements) (MDN)
 - [fflate](https://github.com/101arrowz/fflate), MIT: reads and writes .zip files

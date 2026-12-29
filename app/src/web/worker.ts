@@ -1,5 +1,6 @@
 // Runs the engine beside the page, one command after another.
 import { unzipSync, zipSync } from 'fflate';
+import { Board, Crew } from './crew';
 import { Engine, Stopped } from './engine';
 import { Files } from './files';
 import { Models, get, type Heard } from './outside';
@@ -8,7 +9,7 @@ import { read, write } from './store';
 export interface Work {
   name: string;
   given: Record<string, unknown>;
-  /** The page may stop it, so it first gets a copy of the project to go back to. */
+  /** The page may end this worker meanwhile, so it first gets a copy of the project to go back to. */
   long?: boolean;
   /** The project is different afterwards, so the browser keeps it again. */
   changes?: boolean;
@@ -28,9 +29,12 @@ export type Answer =
   | { chat: ChatNews }
   /** Files that the assistant saved. */
   | { saved: [string, Uint8Array][] }
+  /** There is no engine with helpers here, because of this. */
+  | { alone: string }
   | { said: { done: number; answer?: unknown; problem?: string } }
   | { id: number; answer?: string; problem?: string; files?: [string, Uint8Array][] };
-interface Begin { module: WebAssembly.Module; demos: string; files: [string, Uint8Array][]; first: Work[] }
+/** With a board, `cores` helpers share the work. */
+export interface Begin { module: WebAssembly.Module; cores: number; board?: SharedArrayBuffer; demos: string; files: [string, Uint8Array][]; first: Work[] }
 
 const DEMOS: Record<string, [folder: string, files: string[]]> = {
   zones: ['England_LSOA21', ['shp', 'shx', 'dbf', 'prj', 'cpg'].map((e) => `England_LSOA21.${e}`)],
@@ -40,6 +44,7 @@ const DEMOS: Record<string, [folder: string, files: string[]]> = {
 const files = new Files();
 let begin: Begin;
 let engine: Engine;
+let crew: Crew | undefined;
 let project = '';
 let told = 0;
 /** Whether the page has a copy of the project as it is now. */
@@ -58,7 +63,9 @@ let seen: Work | undefined;
 
 const tell = (answer: Answer, moved: Uint8Array[] = []) => (postMessage as (m: Answer, t: Transferable[]) => void)(answer, moved.map((d) => d.buffer as ArrayBuffer));
 
-function fresh() {
+async function fresh() {
+  crew?.end();
+  crew = begin.board && await Crew.gather(begin.cores, new Board(begin.board));
   engine = new Engine(begin.module, files, (finished, planned) => {
     const now = performance.now();
     if (now - told > 100 || finished >= planned) {
@@ -66,7 +73,7 @@ function fresh() {
       if (talking && step) tell({ chat: { ...step, percent: planned ? Math.floor((100 * Math.min(finished, planned)) / planned) : null } });
       else tell({ steps: [finished, planned] });
     }
-  }, { news, ask: (request) => models.ask(request), forget: (number) => models.forget(number), get: (what) => get(what, new URL('../data/', begin.demos).href) });
+  }, { news, ask: (request) => models.ask(request), forget: (number) => models.forget(number), get: (what) => get(what, new URL('../data/', begin.demos).href) }, crew);
 }
 
 /** What the assistant tells. */
@@ -102,7 +109,7 @@ async function talkOn() {
   try {
     paused = engine.call('talk_on', {}) === 'true';
   } catch (e) {
-    recover();
+    await recover();
   }
   talking = false;
   const made = results();
@@ -113,7 +120,7 @@ async function talkOn() {
   setTimeout(() => then(talkOn), 0);
 }
 
-function talk({ id, what, with: given }: Talk) {
+async function talk({ id, what, with: given }: Talk) {
   talks.add(id);
   if (what === 'chat_send') folder = given.folder as string;
   try {
@@ -127,9 +134,9 @@ function talk({ id, what, with: given }: Talk) {
 }
 
 /** Starts another engine after a fault. The files are still there, and SQLite undoes what was half written. */
-function recover(but?: string) {
+async function recover(but?: string) {
   models.forgetAll();
-  fresh();
+  await fresh();
   if (project && but !== 'open_project') engine.call('open_project', { path: project });
   if (seen && but !== 'migration') engine.call(seen.name, seen.given);
   talks.forEach((done) => tell({ said: { done, problem: 'The engine stopped, perhaps because this needs more memory than a browser gives. The project is as it was before. Try something smaller, or the desktop app.' } }));
@@ -183,7 +190,7 @@ function results(): [string, Uint8Array][] {
   return [[main[0].replace(/\.[^.]+$/, '.zip'), zipSync(Object.fromEntries(made), { level: 6 })]];
 }
 
-function command({ name, given }: Work) {
+async function command({ name, given }: Work) {
   try {
     const answer = engine.call(name, given);
     if (name === 'migration') seen = { name, given };
@@ -200,7 +207,7 @@ function command({ name, given }: Work) {
   } catch (e) {
     if (!(e instanceof Stopped)) throw e;
     copied = false;
-    recover(name);
+    await recover(name);
     throw `The engine stopped, perhaps because this needs more memory than a browser gives. The project is as it was before. The desktop app can do more. (${e.message})`;
   }
 }
@@ -244,7 +251,7 @@ async function work(asked: Work & { id: number }) {
     if (long || ['open_project', 'create_project', 'create_demo'].includes(name)) await storing;
     if (long) await keep(id);
     if (changes) copied = false;
-    const answer = command(asked);
+    const answer = await command(asked);
     const made = results();
     tell({ id, answer, files: made }, made.map(([, data]) => data));
     if (changes) store(project);
@@ -264,8 +271,17 @@ onmessage = (event: MessageEvent<Begin | { talk: Talk } | (Work & { id: number }
   const message = event.data;
   if ('talk' in message) return then(() => talk(message.talk));
   if (!('module' in message)) return then(() => work(message));
-  begin = message;
-  message.files.forEach(([path, data]) => files.write(path, data));
-  fresh();
-  message.first.forEach(command);
+  then(async () => {
+    begin = message;
+    message.files.forEach(([path, data]) => files.write(path, data));
+    try {
+      await fresh();
+    } catch (e) {
+      if (!begin.board) throw e;
+      tell({ alone: String(e) });
+      // The page gives the rest to another worker.
+      return new Promise(() => {});
+    }
+    for (const work of message.first) await command(work);
+  });
 };

@@ -13,7 +13,7 @@
     "dev:web": "vite --mode web",
     "build:web": "vite build --mode web",
     "preview:web": "vite preview --mode web --outDir dist-web",
-    "test:web": "rolldown tests/web.ts --platform node --format esm -o node_modules/.try/web.mjs && node node_modules/.try/web.mjs src/web/zds_web.wasm"
+    "test:web": "rolldown tests/web.ts --platform node --format esm -o node_modules/.try/web.mjs && rolldown src/web/helper.ts --platform node --format esm -o node_modules/.try/helper.mjs && node node_modules/.try/web.mjs src/web/zds_web.wasm && node node_modules/.try/web.mjs src/web/zds_web_threads.wasm 4"
   },
   "dependencies": {
     "@bjorn3/browser_wasi_shim": "^0.4.2",

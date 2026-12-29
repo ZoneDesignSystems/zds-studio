@@ -24,8 +24,11 @@ export default defineConfig(({ mode }) => {
     publicDir: web ? 'web-files' : false,
     resolve: { alias: { $platform: fileURLToPath(new URL(`./src/platform/${web ? 'web' : 'desktop'}.ts`, import.meta.url)) } },
     clearScreen: false,
-    server: { port: web ? 1421 : 1420, strictPort: true, watch: { ignored: ['**/src-tauri/**'] } },
+    // The page's own server does what isolate.js does elsewhere.
+    server: { headers: web ? { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } : {}, port: web ? 1421 : 1420, strictPort: true, watch: { ignored: ['**/src-tauri/**'] } },
+    // As on GitHub Pages, so that isolate.js is tried too.
+    preview: { headers: {} },
     worker: { format: 'es' as const },
-    build: { target: 'es2022', chunkSizeWarningLimit: 2000, outDir: web ? 'dist-web' : 'dist' },
+    build: { target: 'es2022', chunkSizeWarningLimit: 2000, outDir: web ? 'dist-web' : 'dist', rolldownOptions: { output: { assetFileNames: (asset: { names: string[] }) => (asset.names[0] === 'isolate.js' ? 'isolate.js' : 'assets/[name]-[hash][extname]') } } },
   };
 });

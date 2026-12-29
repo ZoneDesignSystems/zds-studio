@@ -29,3 +29,6 @@ export const whenNotKept = (_: (problem: string) => void) => {};
 
 /** Lets the title bar follow the colours, where the system allows it. */
 export const showTheme = (theme: 'dark' | 'light') => void getCurrentWindow().setTheme(theme).catch(() => {});
+
+/** Nothing has to be ready before the window appears. */
+export const prepare = async () => {};

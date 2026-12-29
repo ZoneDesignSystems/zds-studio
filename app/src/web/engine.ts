@@ -1,5 +1,6 @@
 // Runs the engine (crates/zds-web) on files in memory.
 import { ConsoleStdout, OpenFile, File as Plain, WASI } from '@bjorn3/browser_wasi_shim';
+import type { Crew } from './crew';
 import { Files } from './files';
 import type { Request } from './outside';
 
@@ -28,15 +29,16 @@ export class Engine {
   private exports: Exports;
   private why = '';
 
-  constructor(module: WebAssembly.Module, files: Files, onprogress: (finished: number, planned: number) => void, outside?: Outside) {
+  constructor(module: WebAssembly.Module, files: Files, onprogress: (finished: number, planned: number) => void, outside?: Outside, private crew?: Crew) {
     const say = () => ConsoleStdout.lineBuffered((line) => console.warn(line));
-    const wasi = new WASI([], [], [new OpenFile(new Plain([])), say(), say(), files.open()], { debug: false });
+    const wasi = new WASI([], crew ? [`RAYON_NUM_THREADS=${crew.size}`] : [], [new OpenFile(new Plain([])), say(), say(), files.open()], { debug: false });
     const given = (at: number, length: number) => JSON.parse(this.text(at, length));
     let got = new Uint8Array();
     const instance = new WebAssembly.Instance(module, {
+      ...(crew && { env: { memory: crew.memory }, wasi: { 'thread-spawn': (start: number) => crew.spawn(module, start) } }),
       wasi_snapshot_preview1: wasi.wasiImport,
       page: {
-        progress: onprogress,
+        progress: crew ? crew.board.progress : onprogress,
         failed: (at: number, length: number) => { this.why = this.text(at, length); },
         news: (at: number, length: number) => outside?.news(given(at, length)),
         ask: (at: number, length: number) => outside?.ask(given(at, length)) ?? 0,
@@ -61,6 +63,7 @@ export class Engine {
   /** Runs a command. The answer is JSON; what went wrong is thrown as text. */
   call(name: string, given: unknown): string {
     let length: number;
+    this.crew?.board.clear();
     try {
       [name, JSON.stringify(given)].forEach((text, which) => {
         const bytes = new TextEncoder().encode(text);
@@ -78,6 +81,7 @@ export class Engine {
   }
 
   private text(at: number, length: number) {
-    return new TextDecoder().decode(new Uint8Array(this.exports.memory.buffer, at >>> 0, length));
+    // Text cannot be read from shared memory, so it is copied.
+    return new TextDecoder().decode(new Uint8Array(this.exports.memory.buffer).slice(at >>> 0, (at >>> 0) + length));
   }
 }

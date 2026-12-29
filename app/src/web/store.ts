@@ -21,7 +21,8 @@ async function change<T>(mode: IDBTransactionMode, work: (about: IDBObjectStore,
   return new Promise((done, failed) => {
     const asked = work(step.objectStore('about'), step.objectStore('files'));
     step.oncomplete = () => done(asked.result);
-    step.onabort = step.onerror = () => failed(step.error ?? asked.error);
+    // An unfinished request does not even let its error be read.
+    step.onabort = step.onerror = () => failed((step.error ?? (asked.readyState === 'done' ? asked.error : null)) ?? new Error('the browser stopped storing'));
   });
 }
 

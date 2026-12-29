@@ -21,6 +21,8 @@ unsafe extern "C" {
 
 unsafe extern "C" {
     fn __wasm_call_ctors();
+    #[cfg(threads)]
+    fn __wasi_init_tp();
 }
 
 /// Gets the C libraries ready. The page calls it once, before anything else;
@@ -29,8 +31,12 @@ unsafe extern "C" {
 /// that one and not this.
 #[unsafe(no_mangle)]
 pub extern "C" fn start() {
-    // SAFETY: made by the linker for exactly this.
-    unsafe { __wasm_call_ctors() }
+    // SAFETY: made by the linker and the C library for exactly this.
+    unsafe {
+        #[cfg(threads)]
+        __wasi_init_tp();
+        __wasm_call_ctors()
+    }
 }
 
 fn watch(finished: usize, planned: usize) {
