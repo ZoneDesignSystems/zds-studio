@@ -12,7 +12,7 @@ in two versions, not a separate one.
 | 2 | The rest of the Design tab: number of zones, border certainty, studies, projects kept by the browser | Works in Edge; from 0.15.0 |
 | 3 | Migration | Works in Edge; from 0.15.0 |
 | 4 | Assistant, with OpenRouter first | Works in Edge; from 0.15.0 |
-| 5 | Several processor cores | Works in Edge, Firefox and WebKit; not yet published |
+| 5 | Several processor cores | Works in Edge, Firefox and WebKit; from 0.16.0 |
 
 ## How it works
 

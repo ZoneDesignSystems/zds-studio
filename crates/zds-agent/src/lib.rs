@@ -28,8 +28,8 @@ use zds_core::{Error, Project};
 
 /// The largest maps and designs of the web version: as many areas as England
 /// and Wales have LSOAs (Census 2021), and as many zones as they have MSOAs.
-/// With the usual settings such a design takes about one to four minutes, since
-/// a browser gives the engine one processor core.
+/// With the usual settings such a design takes about one to four minutes, on one
+/// processor core, which is all that some browsers give.
 pub const WEB_MOST_AREAS: usize = 35_672;
 pub const WEB_MOST_ZONES: usize = 7_264;
 
