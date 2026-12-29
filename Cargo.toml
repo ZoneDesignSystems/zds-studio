@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "app/src-tauri"]
+# The app needs its web files built first, so plain cargo commands leave it out.
+default-members = ["crates/zds-core", "crates/zds-agent", "crates/zds-cli", "crates/zds-commands"]
+
+[workspace.package]
+version = "0.14.1"
+edition = "2024"
+license = "Apache-2.0"
+authors = ["Konstantinos Daras"]
+
+[profile.test]
+opt-level = 2
+
+# The engine in a browser, where size matters too.
+[profile.web]
+inherits = "release"
+lto = true
+codegen-units = 1
+strip = true

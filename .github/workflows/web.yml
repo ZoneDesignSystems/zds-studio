@@ -1,0 +1,40 @@
+# Builds the site (presentation page, web version and guide) and publishes it on
+# GitHub Pages. It only runs when
+# somebody starts it, from the Actions page of the repository. Pages must be
+# set to "GitHub Actions" in the settings first.
+name: Site
+on: workflow_dispatch
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: pages
+env:
+  SDK: https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sysroot-35.0%2Bm.tar.gz
+  SDK_SHA256: 44eae14c5093874a6f1166107a78ee07422dfd054ba9be3d13763852eab2b3e5
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: app/package-lock.json }
+      - run: rustup toolchain install stable --profile minimal --target wasm32-wasip1 && rustup default stable
+      - run: sudo apt-get update && sudo apt-get install -y clang llvm python3-pil
+      - name: Get the C library for WASI
+        run: |
+          curl -sfL -o "$RUNNER_TEMP/sysroot.tar.gz" "$SDK"
+          echo "$SDK_SHA256  $RUNNER_TEMP/sysroot.tar.gz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/wasi" && tar xzf "$RUNNER_TEMP/sysroot.tar.gz" -C "$RUNNER_TEMP/wasi" --strip-components 1
+          echo "WASI_SYSROOT=$RUNNER_TEMP/wasi" >> "$GITHUB_ENV"
+      - { run: npm ci, working-directory: app }
+      - { run: npm run engine, working-directory: app }
+      - { name: Compare with the desktop engine, run: npm run test:web, working-directory: app }
+      - { run: npm run build:web, working-directory: app }
+      - run: node site/build.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site/dist }
+      - { id: pages, uses: actions/deploy-pages@v4 }

@@ -1,0 +1,34 @@
+{
+  "name": "zds-studio",
+  "private": true,
+  "version": "0.14.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "tauri": "tauri",
+    "engine": "node scripts/engine.mjs",
+    "guide": "python ../docs/manual/web.py",
+    "dev:web": "vite --mode web",
+    "build:web": "vite build --mode web",
+    "preview:web": "vite preview --mode web --outDir dist-web",
+    "test:web": "rolldown tests/web.ts --platform node --format esm -o node_modules/.try/web.mjs && node node_modules/.try/web.mjs src/web/zds_web.wasm"
+  },
+  "dependencies": {
+    "@bjorn3/browser_wasi_shim": "^0.4.2",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "fflate": "^0.8.4",
+    "maplibre-gl": "^6.23.1"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/geojson": "^7946.0.16",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.5"
+  }
+}

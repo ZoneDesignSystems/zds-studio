@@ -1,0 +1,17 @@
+/target
+/app/node_modules
+/app/dist
+/app/src-tauri/gen
+/results
+# The user's own files, and working notes
+/output
+/notes
+# Legacy material and third-party binaries: never publish
+/Old_info
+# Project files hold source data
+*.gpkg
+/app/dist-web
+/app/web-files
+/app/src/web/*.wasm
+__pycache__/
+/site/dist

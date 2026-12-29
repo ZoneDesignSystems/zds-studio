@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>ZDS Studio guide</title>
+<meta name="description" content="How to use ZDS Studio, which groups small areas into larger zones, with the methods behind it.">
+<link rel="icon" href="logo.svg">
+<script>document.documentElement.dataset.theme = localStorage.getItem('theme') === 'light' ? 'light' : 'dark';</script>
+<style>
+/* The colours of the app (app/src/app.css). */
+:root { --ink: #e4e9f0; --muted: #9aa7b6; --line: #2f3947; --panel: #1b222c; --page: #12171e; --field: #131922; --accent: #78b4f5; --note: #1d3048; --mark: #6b5310; color-scheme: dark; }
+:root[data-theme='light'] { --ink: #1d2530; --muted: #5c6775; --line: #dde2e8; --panel: #fff; --page: #f3f5f8; --field: #fff; --accent: #1b62ae; --note: #e3eefa; --mark: #ffe58a; color-scheme: light; }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 76px; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.6 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', sans-serif; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 8px; top: 8px; z-index: 3; background: var(--panel); padding: 8px; }
+header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px 16px; min-height: 60px; padding: 8px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header strong { font-size: 17px; } header small { color: var(--muted); } header .space { flex: 1; }
+header a, header button { white-space: nowrap; }
+button { font: inherit; font-size: 14px; color: inherit; background: none; border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+.columns { display: grid; grid-template-columns: 300px minmax(0, 1fr); max-width: 1240px; margin: auto; }
+nav { position: sticky; top: 60px; height: calc(100vh - 60px); overflow: auto; padding: 20px 16px; border-right: 1px solid var(--line); font-size: 14px; }
+nav a { color: inherit; text-decoration: none; } nav a:hover { color: var(--accent); } nav a[aria-current] { color: var(--accent); font-weight: 600; }
+nav summary { padding: 5px 0; font-weight: 600; } nav ul { list-style: none; margin: 0 0 8px; padding: 0 0 0 17px; } nav li { padding: 3px 0; }
+input { width: 100%; font: inherit; color: inherit; background: var(--field); border: 1px solid var(--muted); border-radius: 6px; padding: 7px 10px; margin-bottom: 12px; }
+#found { list-style: none; margin: 0; padding: 0; } #found li { padding: 8px 0; border-bottom: 1px solid var(--line); } #found a { display: block; font-weight: 600; } #found span { color: var(--muted); }
+mark { background: var(--mark); color: inherit; }
+main { padding: 28px 40px 80px; min-width: 0; }
+main > p, main > ul, main > ol, section p { max-width: 72ch; }
+h1, h2, h3 { line-height: 1.25; text-wrap: balance; } h1 { font-size: 30px; margin: 72px 0 16px; padding-top: 28px; border-top: 1px solid var(--line); } h2 { font-size: 22px; margin: 44px 0 12px; } h3 { font-size: 17px; margin: 30px 0 8px; }
+.here { color: var(--muted); text-decoration: none; opacity: 0; font-weight: 400; } :is(h1, h2, h3):hover .here, .here:focus { opacity: 1; }
+li { margin: 4px 0; }
+code { font: 0.9em Consolas, 'Cascadia Mono', Menlo, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; overflow-wrap: anywhere; }
+pre { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; overflow: auto; line-height: 1.45; } pre code { background: none; border: 0; padding: 0; overflow-wrap: normal; }
+.note { background: var(--note); border-radius: 8px; padding: 14px 18px; }
+.equation { overflow-x: auto; margin: 18px 0; font-size: 1.1em; }
+.bar { border-top: 1px solid; padding-top: 1px; }
+figure { margin: 26px 0; } figure > div { display: flex; justify-content: center; align-items: flex-start; gap: 14px; }
+img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption, caption { color: var(--muted); font-size: 14px; text-align: center; padding: 8px 0; }
+.table { overflow-x: auto; margin: 24px 0; } table { width: 100%; border-collapse: collapse; font-size: 15px; background: var(--panel); } caption { background: var(--page); }
+th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; } th { background: var(--note); }
+dl { display: grid; grid-template-columns: 90px 1fr; gap: 4px 12px; } dt { font-weight: 600; } dd { margin: 0; }
+.end { margin-top: 72px; border-top: 1px solid var(--line); }
+#menu { display: none; }
+@media (max-width: 860px) {
+  .columns { display: block; } #menu { display: block; } header small { display: none; } header { gap: 8px 12px; padding: 8px 14px; }
+  nav { display: none; position: fixed; inset: 60px 0 0; height: auto; z-index: 1; background: var(--page); border: 0; } .open nav { display: block; }
+  main { padding: 16px 16px 60px; } h1 { font-size: 25px; } table { min-width: 520px; }
+}
+@media (max-width: 520px) { header .pdf, header strong { display: none; } }
+@media print { header, nav, .here { display: none; } .columns { display: block; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header>
+  <img src="logo.svg" alt="" style="width: 28px; border: 0">
+  <strong>ZDS Studio guide</strong> <small>version <!--version--></small>
+  <span class="space"></span>
+  <button id="menu" aria-expanded="false" aria-controls="side">Contents</button>
+  <a href="../">Open the app</a>
+  <a class="pdf" href="../ZDS_Studio_User_Manual.pdf">PDF</a>
+  <button id="theme"></button>
+</header>
+<div class="columns">
+  <nav id="side" aria-label="Contents">
+    <input id="search" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off">
+    <ul id="found" aria-live="polite" hidden></ul>
+    <div id="contents"><!--contents--></div>
+  </nav>
+  <main id="text" tabindex="-1">
+<!--body-->
+  </main>
+</div>
+<script>
+const get = (id) => document.getElementById(id), root = document.documentElement;
+
+const name = () => { get('theme').textContent = root.dataset.theme === 'dark' ? 'Light theme' : 'Dark theme'; };
+get('theme').onclick = () => { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('theme', root.dataset.theme); name(); };
+name();
+
+const show = (open) => { document.body.classList.toggle('open', open); get('menu').setAttribute('aria-expanded', open); };
+get('menu').onclick = () => show(!document.body.classList.contains('open'));
+get('side').addEventListener('click', (e) => { if (e.target.closest('a')) show(false); });
+
+// Marks the section being read in the contents, and opens its chapter.
+const headings = [...document.querySelectorAll('main :is(h1, h2, h3)[id]')];
+const links = new Map([...document.querySelectorAll('#contents a')].map((a) => [a.hash.slice(1), a]));
+let now;
+function follow() {
+  const read = headings.filter((h) => links.has(h.id) && h.getBoundingClientRect().top < 130).at(-1) ?? headings[0];
+  if (read === now) return;
+  now = read;
+  links.forEach((a) => a.removeAttribute('aria-current'));
+  const link = links.get(read.id), chapter = link.closest('details');
+  link.setAttribute('aria-current', 'true');
+  document.querySelectorAll('#contents details').forEach((d) => { d.open = d === chapter; });
+  if (!document.body.classList.contains('open')) {
+    const side = get('side'), at = link.getBoundingClientRect(), box = side.getBoundingClientRect();
+    if (at.top < box.top || at.bottom > box.bottom) side.scrollTop += at.top - box.top - box.height / 3;
+  }
+}
+let waiting = false;
+addEventListener('scroll', () => { if (!waiting) { waiting = true; requestAnimationFrame(() => { waiting = false; follow(); }); } }, { passive: true });
+follow();
+
+// Searches section by section. All words must be there; those in the heading come first.
+const parts = headings.map((h) => {
+  let words = '';
+  for (let e = h.nextElementSibling; e && !e.matches('h1, h2, h3, section'); e = e.nextElementSibling) words += ' ' + e.innerText;
+  return { id: h.id, title: h.firstChild.textContent.trim(), words: words.replace(/\s+/g, ' ').trim() };
+});
+function marked(text, wanted) {
+  const out = document.createDocumentFragment();
+  const every = new RegExp(`(${wanted.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+  text.split(every).forEach((piece, i) => { if (i % 2) { const m = document.createElement('mark'); m.textContent = piece; out.append(m); } else out.append(piece); });
+  return out;
+}
+get('search').oninput = () => {
+  const wanted = get('search').value.toLowerCase().split(/\s+/).filter(Boolean), list = get('found');
+  get('contents').hidden = !!wanted.length; list.hidden = !wanted.length; list.replaceChildren();
+  if (!wanted.length) return;
+  const has = (text) => wanted.filter((w) => text.toLowerCase().includes(w)).length;
+  const found = parts.filter((p) => has(`${p.title} ${p.words}`) === wanted.length).sort((a, b) => has(b.title) - has(a.title));
+  for (const p of found.slice(0, 40)) {
+    const li = document.createElement('li'), a = document.createElement('a'), span = document.createElement('span');
+    const at = Math.max(0, Math.min(...wanted.map((w) => p.words.toLowerCase().indexOf(w)).filter((i) => i >= 0), p.words.length) - 40);
+    a.href = `#${p.id}`; a.append(marked(p.title, wanted));
+    span.append(marked(`${at ? '…' : ''}${p.words.slice(at < p.words.length ? at : 0).slice(0, 130)}…`, wanted));
+    li.append(a, span); list.append(li);
+  }
+  if (!found.length) { const li = document.createElement('li'); li.textContent = 'Nothing found. Try fewer or other words.'; list.append(li); }
+};
+</script>
+</body>
+</html>

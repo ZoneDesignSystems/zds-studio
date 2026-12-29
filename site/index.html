@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>ZDS Studio: design zones from small areas</title>
+<meta name="description" content="Free, open-source software that groups small areas into larger zones, and shows how much your results depend on them. For Windows, or in your browser.">
+<link rel="canonical" href="https://zonedesignsystems.com/">
+<meta property="og:title" content="ZDS Studio: design zones from small areas">
+<meta property="og:description" content="Free, open-source software that groups small areas into larger zones, and shows how much your results depend on them.">
+<meta property="og:image" content="https://zonedesignsystems.com/pictures/share.png">
+<meta property="og:url" content="https://zonedesignsystems.com/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="logo.svg">
+<link rel="preload" href="overpass.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: Overpass; src: url(overpass.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+:root { color-scheme: light; --ink: #10243a; --sea: #b9e0ee; --deep: #8cc6dc; --paper: #fff; --navy: #1b3f8b; --red: #d6212b; --yellow: #ffd21f; --soft: #44586c;
+  --c0: #1b78c2; --c1: #ffd21f; --c2: #e23b3b; --c3: #1fa565; --c4: #1b3f8b; --c5: #f58b2e; }
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 Overpass, 'Segoe UI', system-ui, sans-serif; overflow-x: clip; }
+h1, h2, h3, p { margin: 0; } h1, h2 { line-height: 1.05; letter-spacing: -.015em; font-weight: 800; text-wrap: balance; }
+h1 { font-size: clamp(36px, 4.4vw, 60px); } h2 { font-size: clamp(30px, 3.6vw, 48px); } h3 { font-size: 23px; line-height: 1.2; }
+a { color: inherit; } img { max-width: 100%; height: auto; display: block; }
+:focus-visible { outline: 3px solid var(--navy); outline-offset: 3px; border-radius: 4px; }
+.band { padding: clamp(48px, 7vw, 104px) max(5vw, 20px); } .in { max-width: 1356px; margin: auto; }
+.go { display: inline-block; padding: 14px 22px 11px; border-radius: 8px; background: var(--ink); color: #fff; font-weight: 700; text-decoration: none; }
+.go:hover { background: var(--navy); } .go.two { background: #fff; color: var(--ink); } .go.two:hover { background: var(--yellow); }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 12px; top: 12px; z-index: 5; background: #fff; padding: 10px; }
+
+/* The map and its controls */
+.hero { background: var(--sea); position: relative; overflow: hidden; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; padding: 18px max(5vw, 20px); max-width: 1500px; margin: auto; position: relative; z-index: 2; }
+header img { width: 38px; } header b { font-size: 20px; font-weight: 800; margin-right: auto; } header a { text-decoration: none; font-weight: 600; padding: 8px 0; } header a:hover { text-decoration: underline; }
+.stage { display: grid; grid-template-columns: minmax(0, 390px) minmax(0, 1fr) 300px; gap: 0 28px; padding: 0 max(5vw, 20px); max-width: 1500px; margin: auto; height: clamp(660px, calc(100vh - 78px), 900px); }
+.say { align-self: center; position: relative; z-index: 1; padding-bottom: 60px; } .say p { margin: 20px 0 26px; font-size: 19px; line-height: 1.5; max-width: 34ch; }
+.say div { display: flex; flex-wrap: wrap; gap: 12px; } .say small { display: block; margin-top: 16px; font-size: 15px; }
+#map { position: relative; } #map svg { position: absolute; inset: 0; width: 100%; height: calc(100% - 28px); overflow: visible; }
+#map .area { stroke: rgb(255 255 255 / .42); stroke-width: .7; stroke-linejoin: round; } #map.ready .area { transition: fill .45s; } #map .area:hover { stroke: #10243a; stroke-width: 3; }
+.c0 { fill: var(--c0); } .c1 { fill: var(--c1); } .c2 { fill: var(--c2); } .c3 { fill: var(--c3); } .c4 { fill: var(--c4); } .c5 { fill: var(--c5); }
+.line { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+#tip { position: absolute; z-index: 3; pointer-events: none; background: var(--ink); color: #fff; font-size: 14px; line-height: 1.3; padding: 7px 10px 5px; border-radius: 6px; width: max-content; max-width: 220px; }
+.panel { align-self: center; background: #fff; border-radius: 14px; padding: 22px; margin-bottom: 40px; position: relative; z-index: 1; }
+fieldset { border: 0; margin: 0; padding: 0; } legend, .panel label b { font-weight: 800; font-size: 17px; padding: 0; }
+.way { display: block; position: relative; margin-top: 8px; cursor: pointer; } .way input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; width: 100%; height: 100%; }
+.way span { display: block; padding: 11px 14px 8px; border-radius: 8px; background: #e6f3f8; font-weight: 600; } .way:hover span { background: #d2eaf3; }
+.way input:checked + span { background: var(--navy); color: #fff; } .way input:focus-visible + span { outline: 3px solid var(--navy); outline-offset: 2px; }
+.panel label.slide { display: block; margin-top: 20px; } #zones { width: 100%; height: 34px; margin: 0; accent-color: var(--navy); cursor: pointer; }
+.told { border-top: 1px solid #cfe2ea; margin-top: 12px; padding-top: 14px; display: grid; gap: 14px; font-size: 15px; line-height: 1.35; } .told strong { display: block; font-size: 32px; line-height: 1; font-weight: 800; margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+.bar { position: relative; height: 10px; background: #e6f3f8; border-radius: 5px; margin: 7px 0 6px; } .bar i { position: absolute; inset: 0 auto 0 0; background: var(--navy); border-radius: 5px; transition: width .45s; } .bar u { position: absolute; top: -4px; bottom: -4px; width: 3px; background: var(--red); transition: left .45s; }
+.told em { font-style: normal; color: var(--red); font-weight: 700; }
+
+/* The answer that turns round */
+.turn { background: var(--yellow); } .turn .in { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px 72px; align-items: center; }
+.turn p { margin-top: 20px; } .turn .small { font-size: 15px; line-height: 1.45; }
+.chart { background: #fff; border-radius: 14px; padding: 26px 26px 20px; } .chart h3 { font-size: 19px; } .chart .row { display: grid; grid-template-columns: 116px minmax(0, 1fr); align-items: center; gap: 12px; height: 50px; }
+.chart .row > b { white-space: nowrap; font-weight: 600; font-size: 15px; } .plot { position: relative; height: 100%; } .plot::before { content: ''; position: absolute; top: 0; bottom: 0; left: var(--zero); width: 2px; margin-left: -1px; background: #b9c6d0; }
+.plot i { position: absolute; top: 50%; width: 13px; height: 13px; margin: -6.5px; border-radius: 50%; background: var(--navy); opacity: .55; } .plot i.minus { background: var(--red); } .plot i.one { width: 20px; height: 20px; margin: -10px; opacity: 1; }
+.ends { display: flex; justify-content: space-between; gap: 16px; font-size: 15px; font-weight: 700; margin: 14px 0 4px 128px; line-height: 1.25; } .ends span:first-child { color: var(--red); } .ends span:last-child { color: var(--navy); text-align: right; }
+
+/* What it does */
+.does .in { display: grid; gap: clamp(56px, 7vw, 100px); } .does article { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 24px 56px; align-items: center; } .does article:nth-of-type(even) { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } .does article:nth-of-type(even) img { order: 2; }
+.does img { border-radius: 10px; border: 1px solid #cdd9e2; width: 100%; } .does article p { margin-top: 12px; color: var(--soft); } .does article p.big { font-size: clamp(38px, 4vw, 56px); font-weight: 800; line-height: 1; color: var(--navy); margin: 0 0 12px; font-variant-numeric: tabular-nums; }
+
+/* Get it */
+.get { background: var(--navy); color: #fff; } .pair { display: grid; grid-template-columns: 1fr 1fr; margin-top: 40px; border-radius: 14px; overflow: hidden; }
+.pair > div { background: #fff; color: var(--ink); padding: clamp(24px, 3vw, 40px); display: flex; flex-direction: column; align-items: start; } .pair > div + div { background: var(--sea); }
+.pair h3 { font-size: 28px; font-weight: 800; } .pair ul { margin: 16px 0 28px; padding-left: 20px; flex: 1; } .pair li { margin: 7px 0; } .pair small { display: block; margin-top: 14px; font-size: 15px; line-height: 1.45; }
+footer { background: var(--ink); color: #dbe6ee; font-size: 15px; } footer .in { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 56px; } footer b { color: #fff; display: block; margin-bottom: 6px; font-size: 17px; } footer.band { padding-block: 52px; }
+
+@media (max-width: 1120px) {
+  .stage { grid-template-columns: minmax(0, 1fr) 300px; height: auto; padding-bottom: 32px; } .say { grid-column: 1 / -1; padding: 16px 0 28px; } .say p { max-width: 52ch; } #map { height: 720px; } .panel { margin: 0; }
+}
+@media (max-width: 780px) {
+  .stage, .turn .in, .does article, .does article:nth-of-type(even), .pair, footer .in { grid-template-columns: minmax(0, 1fr); } .does article:nth-of-type(even) img { order: 0; }
+  #map { height: min(125vw, 620px); margin-top: 24px; } .panel { order: 1; } #map { order: 2; } header { gap: 4px 18px; } header b { width: calc(100% - 60px); }
+  .ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .way span { height: 100%; font-size: 15px; line-height: 1.2; padding: 10px; } .told { grid-template-columns: 1fr 1fr; } .chart { padding: 20px 14px; } .chart .row { grid-template-columns: 100px minmax(0, 1fr); } .ends { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+<div class="hero">
+  <header><img src="logo.svg" alt=""><b>ZDS Studio</b><nav aria-label="Pages" style="display: contents"><a href="#does">What it does</a><a href="app/guide/">Guide</a><!--source--><a href="#get">Get it</a></nav></header>
+  <section class="stage" id="main">
+    <div class="say">
+      <h1>Draw zones that fit your question</h1>
+      <p>ZDS Studio groups small areas into larger zones. You say what the zones should achieve, and it searches for the borders.</p>
+      <div><a class="go" href="<!--download-->">Download for Windows</a><a class="go two" href="app/">Use it online</a></div>
+      <small>Free and open source</small>
+    </div>
+    <div id="map"><svg viewBox="0 0 100 100" role="img" aria-label="Map of the 406 districts of the United Kingdom, coloured by zone"></svg><div id="tip" hidden></div></div>
+    <form class="panel" aria-label="Try different zones">
+      <fieldset><legend>Zone the UK’s 406 districts</legend><div class="ways">
+        <label class="way"><input type="radio" name="way" value="random"><span>At random</span></label>
+        <label class="way"><input type="radio" name="way" value="equal" checked><span>Equal population</span></label>
+        <label class="way"><input type="radio" name="way" value="moves"><span>Keep movers together</span></label>
+      </div></fieldset>
+      <label class="slide" for="zones"><b id="many">12 zones</b><input id="zones" type="range" min="0" max="7" step="1" value="3"></label>
+      <div class="told" aria-live="polite">
+        <div><strong id="gap">1.1×</strong>as many people in the largest zone as in the smallest</div>
+        <div><strong id="kept">48%</strong>of people who move district stay in their zone<div class="bar"><i id="bar"></i><u id="mark"></u></div><em id="chance"></em> by chance alone</div>
+      </div>
+    </form>
+  </section>
+</div>
+
+<section class="turn band"><div class="in">
+  <div>
+    <h2>Change the zones, and the answer can turn round</h2>
+    <p>Do places with more disabled people also have more unemployment? Across England’s 33,755 small census areas, slightly yes.</p>
+    <p>Now join the same areas into 100 zones, 20 different times. Every time, the answer is no: places with more disabled people have <strong>less</strong> unemployment.</p>
+    <p>No data changed, only the borders. ZDS Studio lets you see this before you publish, and choose zones for a reason.</p>
+    <p class="small">Correlation between the share of people who are disabled and the share of the workforce who are unemployed. Census 2021, not adjusted for age. Zones were made in ZDS Studio for equal population.</p>
+  </div>
+  <figure class="chart" style="margin: 0"><h3>One question, seven sizes of zone</h3>
+    <div class="ends"><span>More disability, less unemployment</span><span>More disability, more unemployment</span></div>
+    <div id="rows" role="img" aria-label="Correlation: 0.27 for the small areas, near 0 for 3,000 zones, and below 0 for nearly every set of 1,000 zones or fewer"></div>
+  </figure>
+</div></section>
+
+<section class="does band" id="does"><div class="in">
+  <h2>What you can do with it</h2>
+  <article><img src="pictures/moves-inside.webp" width="1360" height="860" loading="lazy" alt="ZDS Studio with the United Kingdom in 8 zones that keep moves inside them"><div><h3>Design zones for a goal</h3><p>Equal totals, similar values, similar rates, moves kept inside, or several goals with weights. Every zone is in one piece, and every result is kept with your project.</p></div></article>
+  <article><img src="pictures/borders.webp" width="1360" height="860" loading="lazy" alt="A map of 25 areas in 4 zones, with thick lines where nearly all good zonings agree on a border"><div><p class="big">7,518,558</p><h3>See every possible zoning</h3><p>That is how many ways there are to make 4 zones from these 25 areas. On a small map, ZDS Studio goes through them all, proves which is best, and shows which borders the good ones share.</p></div></article>
+  <article><img src="pictures/migration.webp" width="1360" height="860" loading="lazy" alt="Net migration rates of UK districts, with the largest flows and a list of indicators"><div><h3>Study how people move</h3><p>Get internal migration indicators for areas or for any zones, see how they change with scale, and fit a distance model to the flows.</p></div></article>
+  <article><img src="pictures/assistant.webp" width="1360" height="860" loading="lazy" alt="The assistant has made 12 zones of equal population in Leeds from a written request"><div><h3>Ask for it in words</h3><p>“Group small areas in Leeds into 12 zones with about the same population.” In the Windows app, the assistant finds public UK data, asks before it downloads, and makes the zones. It works with AI models on your own computer or online.</p></div></article>
+</div></section>
+
+<section class="get band" id="get"><div class="in">
+  <h2>Get ZDS Studio</h2>
+  <div class="pair">
+    <div><h3>On Windows</h3><ul><li>Everything, at full speed</li><li>Maps and designs of any size your computer can handle</li><li>The assistant, and graphics card support</li><li>Works without the internet</li></ul>
+      <a class="go" href="<!--download-->">Download version <!--version--></a><small>For 64-bit Windows 10 and 11, <!--size--> MB. Windows may warn you, because the file has no paid signature. Choose <b>More info</b>, then <b>Run anyway</b>.</small></div>
+    <div><h3>In your browser</h3><ul><li>Nothing to install</li><li>Your data stays on your computer</li><li>Up to 35,672 areas and 7,264 zones</li><li>No assistant yet, and slower on large maps</li></ul>
+      <a class="go" href="app/">Open the online version</a><small>Two demo maps are ready to try. Projects are not kept when you close the page, so export yours first.</small></div>
+  </div>
+</div></section>
+
+<footer class="band"><div class="in">
+  <div><b>ZDS Studio</b>Made by Konstantinos Daras. Open source, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache 2.0 licence</a>.<br><a href="app/guide/">Guide</a> · <a href="app/ZDS_Studio_User_Manual.pdf">Manual (PDF)</a></div>
+  <div><b>Methods</b>The migration part follows the IMAGE Studio and ASPIC, the spatial interaction program by Prof John Stillwell. <a href="app/guide/#appendix-E">All sources</a></div>
+  <div><b>Data on this page</b>Office for National Statistics: Census 2021, and moves and population for 2010. Contains National Statistics data and OS data © Crown copyright and database right 2026, under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence v3.0</a>.</div>
+</div></footer>
+
+<script type="module">
+const get = (id) => document.getElementById(id), NS = 'http://www.w3.org/2000/svg';
+const { uk, england } = await (await fetch('data.json')).json();
+
+// Arcs come as steps from one point to the next. North is up, so y is turned round.
+const arcs = uk.arcs.map((arc) => { let x = 0, y = 0; return arc.map(([dx, dy]) => [(x += dx), -(y += dy)]); });
+const all = arcs.flat(), xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+const least = (v) => v.reduce((a, b) => Math.min(a, b)), most = (v) => v.reduce((a, b) => Math.max(a, b));
+const [x0, x1, y0, y1] = [least(xs), most(xs), least(ys), most(ys)];
+// Positions count to the same number both ways, but the map is taller than wide.
+const TALL = <!--tall-->, X = 1000 / (x1 - x0), Y = (1000 * TALL) / (y1 - y0);
+const at = ([x, y]) => `${((x - x0) * X).toFixed(1)},${((y - y0) * Y).toFixed(1)}`;
+const walk = (i) => (i < 0 ? [...arcs[~i]].reverse() : arcs[i]);
+const ring = (r) => `M${r.flatMap((i, n) => walk(i).slice(n ? 1 : 0)).map(at).join('L')}Z`;
+
+const svg = get('map').querySelector('svg'), users = new Map();
+svg.setAttribute('viewBox', `0 0 1000 ${1000 * TALL}`);
+const add = (d, className, style) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', className); if (style) p.setAttribute('style', style); svg.append(p); return p; };
+uk.areas.forEach((area, a) => area.flat(2).forEach((i) => { const k = i < 0 ? ~i : i; users.set(k, [...(users.get(k) ?? []), a]); }));
+const path = (keep) => [...users].filter(([, a]) => keep(a)).map(([i]) => `M${arcs[i].map(at).join('L')}`).join('');
+const coast = path((a) => a.length === 1);
+// Lines in the water, as on old survey maps.
+[[96, '#afdaea'], [62, '#a3d3e5'], [32, '#97ccdf']].forEach(([w, c]) => add(coast, 'line', `stroke:${c};stroke-width:${w}`));
+const shapes = uk.areas.map((area, a) => { const p = add(area.flat().map(ring).join(''), 'area'); p.dataset.a = a; return p; });
+const borders = add('', 'line', 'stroke:#fff;stroke-width:5');
+
+// Colours change from London outwards.
+const middle = shapes.map((p) => { const b = p.getBBox(); return [b.x + b.width / 2, b.y + b.height / 2]; });
+const london = middle[uk.names.indexOf('City of London')];
+shapes.forEach((p, a) => { p.style.transitionDelay = `${Math.hypot(middle[a][0] - london[0], middle[a][1] - london[1]) * 0.45}ms`; });
+
+let now;
+function draw() {
+  const way = document.querySelector('[name=way]:checked').value, n = +get('zones').value;
+  now = uk.ways[way][n];
+  shapes.forEach((p, a) => p.setAttribute('class', `area c${now.colour[now.zone[a]]}`));
+  borders.setAttribute('d', path((a) => a.length > 1 && now.zone[a[0]] !== now.zone[a[1]]));
+  get('many').textContent = `${uk.zones[n]} zones`;
+  get('zones').setAttribute('aria-valuetext', `${uk.zones[n]} zones`);
+  get('gap').textContent = `${now.gap < 10 ? now.gap.toFixed(1) : Math.round(now.gap)}×`;
+  get('kept').textContent = `${Math.round(now.kept)}%`;
+  get('chance').textContent = `${Math.round(now.chance)}%`;
+  get('bar').style.width = `${now.kept}%`; get('mark').style.left = `${now.chance}%`;
+}
+document.querySelector('.panel').addEventListener('input', draw);
+document.querySelector('.panel').addEventListener('submit', (e) => e.preventDefault());
+draw();
+// The first colours are there at once; later ones fade.
+requestAnimationFrame(() => requestAnimationFrame(() => get('map').classList.add('ready')));
+
+const tip = get('tip');
+svg.addEventListener('pointermove', (e) => {
+  const a = e.target.dataset?.a; tip.hidden = a === undefined; if (tip.hidden) return;
+  const box = get('map').getBoundingClientRect(), z = now.zone[a];
+  tip.textContent = `${uk.names[a]}, in a zone of ${now.zone.filter((v) => v === z).length} districts`;
+  tip.style.left = `${Math.min(e.clientX - box.left + 14, box.width - 200)}px`; tip.style.top = `${e.clientY - box.top + 18}px`;
+});
+svg.addEventListener('pointerleave', () => (tip.hidden = true));
+
+const LOW = -0.85, HIGH = 0.45, place = (r) => `${((r - LOW) / (HIGH - LOW)) * 100}%`;
+get('rows').style.setProperty('--zero', place(0));
+get('rows').innerHTML = england.map(({ zones, r }) => `<div class="row"><b>${zones.toLocaleString('en-GB')} ${r.length > 1 ? 'zones' : 'areas'}</b><div class="plot">${r.map((v) => `<i class="${v < 0 ? 'minus' : ''}${r.length > 1 ? '' : ' one'}" style="left:${place(v)}" title="${v.toFixed(2)}"></i>`).join('')}</div></div>`).join('');
+</script>
+</body>
+</html>

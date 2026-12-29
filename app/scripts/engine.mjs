@@ -1,0 +1,35 @@
+// Builds the engine for the web version and puts it, the demos, the guide and
+// the manual where the page finds them.
+//   npm run engine             smallest and fastest, takes minutes
+//   npm run engine -- quick    for trying things out
+//
+// Needs Python with Pillow for the guide (npm run guide), clang, `rustup target add wasm32-wasip1`, and WASI_SYSROOT: the folder
+// of the wasi-sysroot from https://github.com/WebAssembly/wasi-sdk/releases
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+
+const app = join(dirname(fileURLToPath(import.meta.url)), '..');
+const root = join(app, '..');
+const sysroot = process.env.WASI_SYSROOT?.replaceAll('\\', '/');
+if (!sysroot || !existsSync(sysroot)) throw new Error('Set WASI_SYSROOT to the folder of the wasi-sysroot; see the top of this script.');
+const profile = process.argv[2] === 'quick' ? 'release' : 'web';
+const llvm = process.platform === 'win32' ? 'C:/PROGRA~1/LLVM/bin/' : '';
+execFileSync('cargo', ['build', '-p', 'zds-web', '--profile', profile, '--target', 'wasm32-wasip1'], {
+  cwd: root, stdio: 'inherit',
+  env: { CC_wasm32_wasip1: `${llvm}clang`, AR_wasm32_wasip1: `${llvm}llvm-ar`, CFLAGS_wasm32_wasip1: `--sysroot=${sysroot}`, ...process.env },
+});
+copyFileSync(join(root, 'target/wasm32-wasip1', profile, 'zds_web.wasm'), join(app, 'src/web/zds_web.wasm'));
+
+mkdirSync(join(app, 'web-files'), { recursive: true });
+copyFileSync(join(root, 'docs/ZDS_Studio_User_Manual.pdf'), join(app, 'web-files/ZDS_Studio_User_Manual.pdf'));
+execFileSync(process.platform === 'win32' ? 'python' : 'python3', [join(root, 'docs/manual/web.py')], { stdio: 'inherit' });
+for (const demo of readdirSync(join(root, 'demo'))) {
+  mkdirSync(join(app, 'web-files/demo', demo), { recursive: true });
+  for (const name of readdirSync(join(root, 'demo', demo))) {
+    const [from, to] = [join(root, 'demo', demo, name), join(app, 'web-files/demo', demo, `${name}.gz`)];
+    if (!existsSync(to) || statSync(to).mtimeMs < statSync(from).mtimeMs) writeFileSync(to, gzipSync(readFileSync(from), { level: 9 }));
+  }
+}

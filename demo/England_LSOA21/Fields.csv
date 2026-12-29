@@ -1,0 +1,66 @@
+﻿Field,Source,Definition
+LSOA21CD,ONS,2021 LSOA code
+LSOA21NM,ONS,2021 LSOA name
+POP_TOTAL,TS001,Residence type: Total; measures: Value
+AGE00_04,TS007a,Age: Aged 4 years and under
+AGE05_09,TS007a,Age: Aged 5 to 9 years
+AGE10_14,TS007a,Age: Aged 10 to 14 years
+AGE15_19,TS007a,Age: Aged 15 to 19 years
+AGE20_24,TS007a,Age: Aged 20 to 24 years
+AGE25_29,TS007a,Age: Aged 25 to 29 years
+AGE30_34,TS007a,Age: Aged 30 to 34 years
+AGE35_39,TS007a,Age: Aged 35 to 39 years
+AGE40_44,TS007a,Age: Aged 40 to 44 years
+AGE45_49,TS007a,Age: Aged 45 to 49 years
+AGE50_54,TS007a,Age: Aged 50 to 54 years
+AGE55_59,TS007a,Age: Aged 55 to 59 years
+AGE60_64,TS007a,Age: Aged 60 to 64 years
+AGE65_69,TS007a,Age: Aged 65 to 69 years
+AGE70_74,TS007a,Age: Aged 70 to 74 years
+AGE75_79,TS007a,Age: Aged 75 to 79 years
+AGE80_84,TS007a,Age: Aged 80 to 84 years
+AGE85PLUS,TS007a,Age: Aged 85 years and over
+FEMALE,TS008,Sex: Female; measures: Value
+MALE,TS008,Sex: Male; measures: Value
+HLTH_VGOOD,TS037,General health: Very good health
+HLTH_GOOD,TS037,General health: Good health
+HLTH_FAIR,TS037,General health: Fair health
+HLTH_BAD,TS037,General health: Bad health
+HLTH_VBAD,TS037,General health: Very bad health
+DISABLED,TS038,Disability: Disabled under the Equality Act
+DIS_LOT,TS038,Disability: Disabled under the Equality Act: Day-to-day activities limited a lot
+DIS_LITTLE,TS038,Disability: Disabled under the Equality Act: Day-to-day activities limited a little
+NOT_DIS,TS038,Disability: Not disabled under the Equality Act
+LT_NO_LIM,TS038,Disability: Not disabled under the Equality Act: Has long term physical or mental health condition but day-to-day activities are not limited
+NO_LT,TS038,Disability: Not disabled under the Equality Act: No long term physical or mental health conditions
+POP16PLUS,TS066,Economic activity status: Total: All usual residents aged 16 years and over
+N_ACTIVE,TS066,Economic activity status: Economically active (excluding full-time students)
+N_EMP,TS066,Economic activity status: Economically active (excluding full-time students):In employment
+N_EMPLOYEE,TS066,Economic activity status: Economically active (excluding full-time students):In employment:Employee
+N_EMP_PT,TS066,Economic activity status: Economically active (excluding full-time students): In employment: Employee: Part-time
+N_EMP_FT,TS066,Economic activity status: Economically active (excluding full-time students): In employment: Employee: Full-time
+N_SE_WITH,TS066,Economic activity status: Economically active (excluding full-time students):In employment:Self-employed with employees
+N_SE_W_PT,TS066,Economic activity status: Economically active (excluding full-time students): In employment: Self-employed with employees: Part-time
+N_SE_W_FT,TS066,Economic activity status: Economically active (excluding full-time students): In employment: Self-employed with employees: Full-time
+N_SE_SOLO,TS066,Economic activity status: Economically active (excluding full-time students):In employment:Self-employed without employees
+N_SE_S_PT,TS066,Economic activity status: Economically active (excluding full-time students): In employment: Self-employed without employees: Part-time
+N_SE_S_FT,TS066,Economic activity status: Economically active (excluding full-time students): In employment: Self-employed without employees: Full-time
+N_UNEMP,TS066,Economic activity status: Economically active (excluding full-time students): Unemployed
+S_ACTIVE,TS066,Economic activity status: Economically active and a full-time student
+S_EMP,TS066,Economic activity status: Economically active and a full-time student:In employment
+S_EMPLOYEE,TS066,Economic activity status: Economically active and a full-time student:In employment:Employee
+S_EMP_PT,TS066,Economic activity status: Economically active and a full-time student: In employment: Employee: Part-time
+S_EMP_FT,TS066,Economic activity status: Economically active and a full-time student: In employment: Employee: Full-time
+S_SE_WITH,TS066,Economic activity status: Economically active and a full-time student:In employment:Self-employed with employees
+S_SE_W_PT,TS066,Economic activity status: Economically active and a full-time student: In employment: Self-employed with employees: Part-time
+S_SE_W_FT,TS066,Economic activity status: Economically active and a full-time student: In employment: Self-employed with employees: Full-time
+S_SE_SOLO,TS066,Economic activity status: Economically active and a full-time student:In employment:Self-employed without employees
+S_SE_S_PT,TS066,Economic activity status: Economically active and a full-time student: In employment: Self-employed without employees: Part-time
+S_SE_S_FT,TS066,Economic activity status: Economically active and a full-time student: In employment: Self-employed without employees: Full-time
+S_UNEMP,TS066,Economic activity status: Economically active and a full-time student: Unemployed
+INACTIVE,TS066,Economic activity status: Economically inactive
+RETIRED,TS066,Economic activity status: Economically inactive: Retired
+STUDENT,TS066,Economic activity status: Economically inactive: Student
+HOME_FAM,TS066,Economic activity status: Economically inactive: Looking after home or family
+SICK_DIS,TS066,Economic activity status: Economically inactive: Long-term sick or disabled
+IN_OTHER,TS066,Economic activity status: Economically inactive: Other

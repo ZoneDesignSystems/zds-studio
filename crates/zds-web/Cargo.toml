@@ -1,0 +1,14 @@
+[package]
+name = "zds-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+serde_json = "1"
+zds-commands = { path = "../zds-commands" }
