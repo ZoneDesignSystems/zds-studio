@@ -22,7 +22,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm, cache-dependency-path: app/package-lock.json }
-      - run: rustup toolchain install stable --profile minimal --target wasm32-wasip1,wasm32-wasip1-threads && rustup default stable
+      # The version the online engine was tested with. In 1.101 the C library for
+      # threads no longer has __wasi_init_tp, which crates/zds-web calls.
+      - run: rustup toolchain install 1.94.1 --profile minimal --target wasm32-wasip1,wasm32-wasip1-threads && rustup default 1.94.1
       - run: sudo apt-get update && sudo apt-get install -y clang llvm python3-pil
       - name: Get the C library for WASI
         run: |

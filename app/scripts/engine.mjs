@@ -8,6 +8,7 @@
 //
 // Needs Python with Pillow for the guide (npm run guide), clang, `rustup target add wasm32-wasip1 wasm32-wasip1-threads`, and WASI_SYSROOT: the folder
 // of the wasi-sysroot from https://github.com/WebAssembly/wasi-sdk/releases
+// Use Rust 1.94.1: with 1.101 the engine with threads cannot be linked.
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
