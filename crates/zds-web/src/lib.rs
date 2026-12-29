@@ -21,9 +21,11 @@ unsafe extern "C" {
 }
 
 /// Gets the C libraries ready. The page calls it once, before anything else;
-/// without it, the linker would start and end them around every call.
+/// without it, the linker would start and end them around every call. Newer
+/// versions of Rust add `_initialize`, which does the same; the page then calls
+/// that one and not this.
 #[unsafe(no_mangle)]
-pub extern "C" fn _initialize() {
+pub extern "C" fn start() {
     // SAFETY: made by the linker for exactly this.
     unsafe { __wasm_call_ctors() }
 }

@@ -4,7 +4,9 @@ import { Files } from './files';
 
 interface Exports extends Record<string, unknown> {
   memory: WebAssembly.Memory;
-  _initialize(): void;
+  /** Only from newer versions of Rust, in place of `start`. */
+  _initialize?(): void;
+  start(): void;
   room(which: number, length: number): number;
   call(): number;
   answer(): number;
@@ -29,6 +31,7 @@ export class Engine {
     });
     this.exports = instance.exports as Exports;
     wasi.initialize(instance as Parameters<WASI['initialize']>[0]);
+    if (!this.exports._initialize) this.exports.start();
   }
 
   /** Runs a command. The answer is JSON; what went wrong is thrown as text. */
